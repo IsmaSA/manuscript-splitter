@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Manuscript Splitter — Journal Submission</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f0f2f5;color:#1a1a2e;min-height:100vh}
+.app-header{background:#1a1a2e;color:white;padding:18px 32px;display:flex;align-items:center;gap:12px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.app-header h1{font-size:1.3rem;font-weight:600}
+.app-header span{font-size:0.85rem;color:#94a3b8;margin-left:auto}
+.container{max-width:920px;margin:32px auto;padding:0 20px}
+
+/* Upload */
+.upload-card{background:white;border-radius:14px;padding:48px 32px;text-align:center;border:2px dashed #cbd5e1;cursor:pointer;transition:all .2s;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.upload-card:hover,.upload-card.drag{border-color:#6366f1;background:#f5f5ff}
+.upload-icon{font-size:52px;margin-bottom:16px;line-height:1}
+.upload-title{font-size:1.15rem;font-weight:600;color:#334155;margin-bottom:6px}
+.upload-sub{font-size:0.85rem;color:#94a3b8}
+.upload-badge{display:inline-block;margin-top:12px;padding:4px 12px;background:#f1f5f9;border-radius:99px;font-size:0.78rem;color:#64748b}
+
+/* Cards */
+.card{background:white;border-radius:14px;padding:24px;margin-top:20px;box-shadow:0 1px 4px rgba(0,0,0,.07)}
+.card-title{font-size:1rem;font-weight:600;color:#1e293b;margin-bottom:4px;display:flex;align-items:center;gap:8px}
+.card-sub{font-size:0.82rem;color:#94a3b8;margin-bottom:18px}
+
+/* Section list */
+.section-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sect-item{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-radius:8px;background:#f8fafc;border:1px solid #f1f5f9}
+.sect-left{display:flex;align-items:center;gap:8px}
+.sect-name{font-size:0.85rem;font-weight:500;color:#334155}
+.sect-count{font-size:0.75rem;color:#94a3b8}
+.sect-badge{font-size:0.7rem;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.sect-empty{opacity:.45}
+
+/* Mode selector */
+.mode-row{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:20px}
+.mode-card{border:2px solid #e2e8f0;border-radius:10px;padding:16px;cursor:pointer;transition:all .15s}
+.mode-card:hover{border-color:#a5b4fc}
+.mode-card.sel{border-color:#6366f1;background:#f5f5ff}
+.mode-icon{font-size:28px;margin-bottom:8px}
+.mode-name{font-size:0.9rem;font-weight:600;color:#1e293b;margin-bottom:4px}
+.mode-desc{font-size:0.78rem;color:#64748b;line-height:1.4}
+
+/* Output file items */
+.out-file{border:1px solid #e2e8f0;border-radius:10px;padding:16px;margin-bottom:10px;transition:border-color .15s}
+.out-file:hover{border-color:#a5b4fc}
+.out-file-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.out-file-name{font-size:0.95rem;font-weight:600;color:#1e293b;display:flex;align-items:center;gap:8px}
+.out-file-desc{font-size:0.78rem;color:#94a3b8;margin-bottom:10px}
+.out-file-tags{display:flex;flex-wrap:wrap;gap:5px}
+.sect-tag{font-size:0.72rem;font-weight:500;padding:2px 8px;border-radius:99px}
+.out-file-empty{font-size:0.78rem;color:#f59e0b;background:#fffbeb;padding:4px 10px;border-radius:6px;display:inline-block}
+
+/* Buttons */
+.btn{padding:9px 20px;border-radius:8px;border:none;cursor:pointer;font-size:0.88rem;font-weight:500;transition:all .15s;display:inline-flex;align-items:center;gap:6px}
+.btn-primary{background:#6366f1;color:white}
+.btn-primary:hover{background:#4f46e5}
+.btn-primary:disabled{opacity:.5;cursor:not-allowed}
+.btn-outline{background:white;color:#6366f1;border:1.5px solid #6366f1}
+.btn-outline:hover{background:#f5f5ff}
+.btn-sm{padding:6px 14px;font-size:0.82rem}
+.btn-green{background:#10b981;color:white}
+.btn-green:hover{background:#059669}
+.btn-row{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:18px}
+
+/* Progress */
+.progress-wrap{margin-top:12px}
+.progress-bar-bg{height:5px;background:#e2e8f0;border-radius:3px;overflow:hidden}
+.progress-bar-fill{height:100%;background:linear-gradient(90deg,#6366f1,#8b5cf6);transition:width .3s;border-radius:3px}
+.progress-msg{font-size:0.8rem;color:#64748b;margin-top:6px;text-align:center}
+
+/* File name display */
+.file-loaded{display:flex;align-items:center;gap:10px;padding:12px 16px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;margin-bottom:16px}
+.file-loaded-name{font-size:0.88rem;font-weight:500;color:#15803d}
+
+/* Alerts */
+.alert{padding:12px 16px;border-radius:8px;font-size:0.85rem;margin-top:12px}
+.alert-warn{background:#fffbeb;border:1px solid #fde68a;color:#92400e}
+.alert-err{background:#fef2f2;border:1px solid #fecaca;color:#991b1b}
+.alert-info{background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af}
+
+.hidden{display:none!important}
+.section-sep{height:1px;background:#f1f5f9;margin:6px 0}
+a.dl-link{color:#6366f1;font-size:0.82rem;text-decoration:none}
+a.dl-link:hover{text-decoration:underline}
+
+/* Tooltip style for sections */
+.detect-note{font-size:0.78rem;color:#94a3b8;font-style:italic;margin-top:6px}
+
+/* Responsive */
+@media(max-width:640px){
+  .section-grid{grid-template-columns:1fr}
+  .mode-row{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<div class="app-header">
+  <span>📄</span>
+  <h1>Manuscript Splitter</h1>
+  <span>Journal submission file preparation</span>
+</div>
+
+<div class="container">
+
+  <!-- STEP 1: Upload -->
+  <div id="step1">
+    <div class="upload-card" id="uploadCard" onclick="triggerFileInput()">
+      <div class="upload-icon">📂</div>
+      <div class="upload-title">Drop your manuscript here</div>
+      <div class="upload-sub">Click to browse or drag and drop</div>
+      <div class="upload-badge">.docx supported &nbsp;•&nbsp; .doc: please save as .docx first</div>
+    </div>
+    <input type="file" id="fileInput" accept=".docx" style="display:none" onchange="handleFile(this.files[0])">
+  </div>
+
+  <!-- STEP 2: Sections detected -->
+  <div class="card hidden" id="step2">
+    <div class="card-title">🔍 Detected Sections</div>
+    <div class="card-sub">Auto-detected from headings and text patterns. Review before generating files.</div>
+    <div id="fileLoadedBanner" class="file-loaded hidden">
+      <span>✅</span>
+      <span class="file-loaded-name" id="fileLoadedName"></span>
+      <button class="btn btn-sm btn-outline" onclick="resetApp()" style="margin-left:auto">Change file</button>
+    </div>
+    <div id="sectionsGrid" class="section-grid"></div>
+    <div id="detectNote" class="detect-note"></div>
+  </div>
+
+  <!-- STEP 3: Choose mode -->
+  <div class="card hidden" id="step3">
+    <div class="card-title">✂️ Split Mode</div>
+    <div class="card-sub">Select how to split the manuscript for submission.</div>
+    <div class="mode-row">
+      <div class="mode-card sel" data-mode="full" onclick="selectMode('full')">
+        <div class="mode-icon">📋</div>
+        <div class="mode-name">Complete Manuscript</div>
+        <div class="mode-desc">Single file with everything. Useful for presubmission inquiries or journals accepting one file.</div>
+      </div>
+      <div class="mode-card" data-mode="anonymous" onclick="selectMode('anonymous')">
+        <div class="mode-icon">🔒</div>
+        <div class="mode-name">Anonymous Submission</div>
+        <div class="mode-desc">3 files: Title page (authors/affiliations), blinded manuscript, and supplementary material.</div>
+      </div>
+      <div class="mode-card" data-mode="standard" onclick="selectMode('standard')">
+        <div class="mode-icon">📑</div>
+        <div class="mode-name">Main + Supplements</div>
+        <div class="mode-desc">2 files: complete main manuscript and supplementary material as a separate document.</div>
+      </div>
+    </div>
+
+    <!-- Output file previews -->
+    <div id="outputPreview"></div>
+
+    <div class="btn-row">
+      <button class="btn btn-primary" id="generateBtn" onclick="generateFiles()">
+        ⚙️ Generate Files
+      </button>
+    </div>
+  </div>
+
+  <!-- STEP 4: Download -->
+  <div class="card hidden" id="step4">
+    <div class="card-title">⬇️ Download Files</div>
+    <div class="card-sub">Your split documents are ready.</div>
+    <div id="downloadList"></div>
+    <div class="progress-wrap hidden" id="genProgress">
+      <div class="progress-bar-bg"><div class="progress-bar-fill" id="progressFill" style="width:0%"></div></div>
+      <div class="progress-msg" id="progressMsg">Preparing…</div>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-outline" onclick="resetApp()">Start over</button>
+      <button class="btn btn-green" id="downloadAllBtn" onclick="downloadAll()">⬇ Download All as ZIP</button>
+    </div>
+  </div>
+
+</div><!-- /container -->
+
+<script>
+// ── Namespace constants ──────────────────────────────────────────────────────
+const W  = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const R  = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+
+// ── Section definitions ──────────────────────────────────────────────────────
+const SECT_DEFS = [
+  { key:'title',        label:'Title',               bg:'#DBEAFE', fg:'#1E40AF' },
+  { key:'authors',      label:'Authors',             bg:'#FCE7F3', fg:'#9D174D' },
+  { key:'affiliations', label:'Affiliations',        bg:'#FEF3C7', fg:'#92400E' },
+  { key:'abstract',     label:'Abstract',            bg:'#D1FAE5', fg:'#065F46' },
+  { key:'keywords',     label:'Keywords',            bg:'#D1FAE5', fg:'#065F46' },
+  { key:'intro',        label:'Introduction',        bg:'#EDE9FE', fg:'#5B21B6' },
+  { key:'methods',      label:'Methods',             bg:'#FFEDD5', fg:'#9A3412' },
+  { key:'results',      label:'Results',             bg:'#ECFDF5', fg:'#064E3B' },
+  { key:'discussion',   label:'Discussion',          bg:'#F0F9FF', fg:'#0C4A6E' },
+  { key:'conclusions',  label:'Conclusions',         bg:'#FEF2F2', fg:'#7F1D1D' },
+  { key:'data_avail',   label:'Data Availability',   bg:'#F5F3FF', fg:'#4C1D95' },
+  { key:'conflict',     label:'Conflict of Interest',bg:'#F5F3FF', fg:'#4C1D95' },
+  { key:'auth_contrib', label:'Author Contributions',bg:'#F5F3FF', fg:'#4C1D95' },
+  { key:'ack',          label:'Acknowledgements',    bg:'#F5F3FF', fg:'#4C1D95' },
+  { key:'references',   label:'References',          bg:'#F9FAFB', fg:'#374151' },
+  { key:'fig_captions', label:'Figure Captions',     bg:'#ECFDF5', fg:'#064E3B' },
+  { key:'tables',       label:'Tables',              bg:'#E0F2FE', fg:'#0C4A6E' },
+  { key:'supplementary',label:'Supplementary',       bg:'#FFF7ED', fg:'#7C2D12' },
+  { key:'other',        label:'Other / Preamble',    bg:'#F3F4F6', fg:'#4B5563' },
+];
+const SECT_MAP = Object.fromEntries(SECT_DEFS.map(s=>[s.key,s]));
+
+// Detection patterns (order matters — most specific first)
+const PATTERNS = [
+  { key:'abstract',      re:/^abstract\s*$/i },
+  { key:'keywords',      re:/^key[\s-]?words?\s*[:\-]?\s*$/i },
+  { key:'intro',         re:/^(\d+[\.\s]*)?(introduction|background)\s*$/i },
+  { key:'methods',       re:/^(\d+[\.\s]*)?(methods?|materials?\s*(and|&)\s*methods?|methodology)\s*$/i },
+  { key:'results',       re:/^(\d+[\.\s]*)?results?\s*$/i },
+  { key:'discussion',    re:/^(\d+[\.\s]*)?(discussion|results?\s*(and|&)\s*discussion)\s*$/i },
+  { key:'conclusions',   re:/^(\d+[\.\s]*)?(conclusions?|concluding\s*remarks?|summary)\s*$/i },
+  { key:'data_avail',    re:/^(\d+[\.\s]*)?data\s*availability/i },
+  { key:'conflict',      re:/^(\d+[\.\s]*)?(conflict\s*of\s*interest|competing\s*interest)/i },
+  { key:'auth_contrib',  re:/^(\d+[\.\s]*)?author\s*contributions?/i },
+  { key:'ack',           re:/^(\d+[\.\s]*)?(acknowledgements?|acknowledgments?|funding)\s*$/i },
+  { key:'references',    re:/^(\d+[\.\s]*)?references?\s*$/i },
+  { key:'fig_captions',  re:/^(\d+[\.\s]*)?(figure\s*captions?|list\s*of\s*figures?|figure\s*legends?)\s*$/i },
+  { key:'supplementary', re:/^(\d+[\.\s]*)?(supplement(ary)?|supporting\s*info|appendix|online\s*suppl)/i },
+];
+
+// Split mode presets
+const MODES = {
+  full: {
+    label: 'Complete Manuscript',
+    files: [
+      { name: 'complete_manuscript.docx', label: 'Complete Manuscript',
+        sections: 'all', desc: 'All sections in one file' }
+    ]
+  },
+  anonymous: {
+    label: 'Anonymous Submission',
+    files: [
+      { name: 'title_page.docx', label: 'Title Page',
+        sections: ['title','authors','affiliations','ack','other'],
+        desc: 'Title, authors, affiliations, acknowledgements' },
+      { name: 'anonymous_manuscript.docx', label: 'Anonymous Manuscript',
+        sections: ['title','abstract','keywords','intro','methods','results',
+                   'discussion','conclusions','data_avail','conflict',
+                   'auth_contrib','references','fig_captions','tables'],
+        anonymize: true,
+        desc: 'Blinded manuscript — author info removed' },
+      { name: 'supplementary.docx', label: 'Supplementary Material',
+        sections: ['supplementary'],
+        desc: 'Supporting information and appendices' }
+    ]
+  },
+  standard: {
+    label: 'Main + Supplements',
+    files: [
+      { name: 'main_manuscript.docx', label: 'Main Manuscript',
+        sections: ['title','authors','affiliations','abstract','keywords',
+                   'intro','methods','results','discussion','conclusions',
+                   'data_avail','conflict','auth_contrib','ack',
+                   'references','fig_captions','tables','other'],
+        desc: 'Complete manuscript with all author information' },
+      { name: 'supplementary.docx', label: 'Supplementary Material',
+        sections: ['supplementary'],
+        desc: 'Supporting information and appendices' }
+    ]
+  }
+};
+
+// ── App state ────────────────────────────────────────────────────────────────
+const st = {
+  zip: null,
+  filename: '',
+  bodyElems: [],   // {element, localName, text, style, bold, sectionKey, isHeader}
+  sectPr: null,
+  sections: {},    // sectionKey -> elem[]
+  mode: 'full',
+  blobs: {}        // filename -> Blob
+};
+
+// ── File upload ──────────────────────────────────────────────────────────────
+const uploadCard = document.getElementById('uploadCard');
+uploadCard.addEventListener('dragover', e => { e.preventDefault(); uploadCard.classList.add('drag'); });
+uploadCard.addEventListener('dragleave', () => uploadCard.classList.remove('drag'));
+uploadCard.addEventListener('drop', e => {
+  e.preventDefault(); uploadCard.classList.remove('drag');
+  const f = e.dataTransfer.files[0];
+  if (f) handleFile(f);
+});
+
+function triggerFileInput() { document.getElementById('fileInput').click(); }
+
+async function handleFile(file) {
+  if (!file) return;
+  if (!file.name.toLowerCase().endsWith('.docx')) {
+    showAlert('step1', 'Only .docx files are supported. Please open your file in Word and save as .docx first.', 'err');
+    return;
+  }
+  st.filename = file.name.replace(/\.docx$/i, '');
+  showProgress(true, 'Parsing document…', 10);
+  try {
+    await parseDocument(file);
+    renderSections();
+    renderOutputPreview();
+    show('step2'); show('step3');
+    hide('step4');
+    showProgress(false);
+    document.getElementById('fileLoadedName').textContent = file.name;
+    show('fileLoadedBanner');
+  } catch(e) {
+    showProgress(false);
+    showAlert('step1', 'Error reading file: ' + e.message, 'err');
+    console.error(e);
+  }
+}
+
+// ── DOCX parsing ─────────────────────────────────────────────────────────────
+async function parseDocument(file) {
+  const buf = await file.arrayBuffer();
+  st.zip = await JSZip.loadAsync(buf);
+
+  const xmlStr = await st.zip.file('word/document.xml').async('string');
+  const doc = new DOMParser().parseFromString(xmlStr, 'application/xml');
+
+  const bodyArr = doc.getElementsByTagNameNS(W, 'body');
+  if (!bodyArr.length) throw new Error('Could not locate <w:body> in document.xml');
+  const body = bodyArr[0];
+
+  st.bodyElems = [];
+  st.sectPr = null;
+
+  const children = Array.from(body.childNodes).filter(n => n.nodeType === 1);
+  for (const el of children) {
+    if (el.localName === 'sectPr') { st.sectPr = el; continue; }
+    const text = extractText(el);
+    st.bodyElems.push({
+      element: el,
+      localName: el.localName, // 'p' | 'tbl'
+      text,
+      style: getParaStyle(el),
+      bold: isFirstRunBold(el),
+      sectionKey: 'other',
+      isHeader: false
+    });
+  }
+
+  detectSections();
+}
+
+function extractText(el) {
+  return Array.from(el.getElementsByTagNameNS(W, 't')).map(t => t.textContent).join('').trim();
+}
+
+function getParaStyle(el) {
+  if (el.localName !== 'p') return null;
+  const pPr = el.getElementsByTagNameNS(W, 'pPr')[0];
+  if (!pPr) return null;
+  const ps = pPr.getElementsByTagNameNS(W, 'pStyle')[0];
+  if (!ps) return null;
+  return ps.getAttribute('w:val') || ps.getAttributeNS(W,'val') || '';
+}
+
+function isFirstRunBold(el) {
+  const runs = el.getElementsByTagNameNS(W, 'r');
+  if (!runs.length) return false;
+  const rPr = runs[0].getElementsByTagNameNS(W, 'rPr')[0];
+  if (!rPr) return false;
+  return rPr.getElementsByTagNameNS(W, 'b').length > 0;
+}
+
+// ── Section detection ────────────────────────────────────────────────────────
+function detectSections() {
+  // Pass 1: mark explicit section headers
+  for (const elem of st.bodyElems) {
+    if (elem.localName !== 'p') continue;
+    const text = elem.text;
+    if (!text || text.length > 100) continue;
+
+    const style = (elem.style || '').toLowerCase();
+    const isHeadingStyle = style.startsWith('heading') || style.includes('title');
+    const isShortBold = elem.bold && text.length < 70;
+
+    if (isHeadingStyle || isShortBold || text.length < 50) {
+      for (const { key, re } of PATTERNS) {
+        if (re.test(text)) {
+          elem.sectionKey = key;
+          elem.isHeader = true;
+          break;
+        }
+      }
+    }
+  }
+
+  // Pass 2: propagate section key forward
+  let cur = 'other';
+  for (const elem of st.bodyElems) {
+    if (elem.isHeader) cur = elem.sectionKey;
+    else elem.sectionKey = cur;
+  }
+
+  // Pass 3: classify front matter (everything 'other' before first recognized section)
+  classifyFrontMatter();
+
+  // Build sections map
+  st.sections = {};
+  for (const elem of st.bodyElems) {
+    if (!st.sections[elem.sectionKey]) st.sections[elem.sectionKey] = [];
+    st.sections[elem.sectionKey].push(elem);
+  }
+}
+
+function classifyFrontMatter() {
+  const firstKnownIdx = st.bodyElems.findIndex(e =>
+    e.isHeader && e.sectionKey !== 'other'
+  );
+  if (firstKnownIdx === -1) return;
+
+  // Heuristics for front matter classification
+  let phase = 'title';
+  let titleLines = 0;
+
+  for (let i = 0; i < firstKnownIdx; i++) {
+    const elem = st.bodyElems[i];
+    if (elem.isHeader) continue; // already assigned
+    const text = elem.text;
+
+    if (!text) { elem.sectionKey = phase; continue; }
+
+    if (phase === 'title') {
+      if (looksLikeAffiliation(text)) { phase = 'affiliations'; }
+      else if (looksLikeAuthors(text)) { phase = 'authors'; }
+      else {
+        titleLines++;
+        if (titleLines > 3) phase = 'authors'; // after 3+ title-like lines, switch
+      }
+    } else if (phase === 'authors') {
+      if (looksLikeAffiliation(text)) phase = 'affiliations';
+    }
+
+    elem.sectionKey = phase;
+  }
+}
+
+function looksLikeAuthors(text) {
+  const commas = (text.match(/,/g) || []).length;
+  const words = text.split(/\s+/).length;
+  return commas >= 2 && words >= 4 && words <= 35 && text.length < 350;
+}
+
+function looksLikeAffiliation(text) {
+  return /university|institute|department|college|laboratory|center|centre|school|faculty/i.test(text)
+      || /^\s*[\d¹²³⁴⁵⁶⁷⁸⁹]+/.test(text);
+}
+
+// ── UI rendering ─────────────────────────────────────────────────────────────
+function renderSections() {
+  const grid = document.getElementById('sectionsGrid');
+  grid.innerHTML = '';
+  const note = document.getElementById('detectNote');
+  let missingCritical = [];
+
+  for (const def of SECT_DEFS) {
+    const elems = st.sections[def.key] || [];
+    const div = document.createElement('div');
+    div.className = 'sect-item' + (elems.length === 0 ? ' sect-empty' : '');
+    const tablesInSection = def.key !== 'tables'
+      ? elems.filter(e => e.localName === 'tbl').length : 0;
+    const countLabel = def.key === 'other' ? '' :
+      `${elems.length} block${elems.length!==1?'s':''}${tablesInSection ? ' (incl. '+tablesInSection+' table'+( tablesInSection!==1?'s':'')+')':''}`;
+
+    div.innerHTML = `
+      <div class="sect-left">
+        <span class="sect-badge" style="background:${def.bg};color:${def.fg}">${def.label}</span>
+        <span class="sect-count">${elems.length ? countLabel : 'not found'}</span>
+      </div>
+    `;
+    grid.appendChild(div);
+
+    if (['abstract','intro','methods','results','discussion','references'].includes(def.key) && elems.length === 0) {
+      missingCritical.push(def.label);
+    }
+  }
+
+  if (missingCritical.length) {
+    note.textContent = `⚠ Could not auto-detect: ${missingCritical.join(', ')}. These sections may still exist but headings were not recognized — the full text will still be included.`;
+    note.style.display = 'block';
+  } else {
+    note.textContent = `✓ All main sections detected successfully.`;
+    note.style.color = '#059669';
+    note.style.display = 'block';
+  }
+}
+
+function selectMode(mode) {
+  st.mode = mode;
+  document.querySelectorAll('.mode-card').forEach(c => c.classList.remove('sel'));
+  document.querySelector(`[data-mode="${mode}"]`).classList.add('sel');
+  renderOutputPreview();
+}
+
+function renderOutputPreview() {
+  const container = document.getElementById('outputPreview');
+  container.innerHTML = '';
+  const modeDef = MODES[st.mode];
+
+  for (const fileDef of modeDef.files) {
+    const elems = getElemsForFile(fileDef);
+    const isEmpty = elems.length === 0;
+
+    const div = document.createElement('div');
+    div.className = 'out-file';
+    const sectionsToShow = fileDef.sections === 'all'
+      ? SECT_DEFS.filter(d => (st.sections[d.key]||[]).length > 0)
+      : SECT_DEFS.filter(d => fileDef.sections.includes(d.key) && (st.sections[d.key]||[]).length > 0);
+
+    const tagsHtml = sectionsToShow.map(d =>
+      `<span class="sect-tag" style="background:${d.bg};color:${d.fg}">${d.label}</span>`
+    ).join('');
+
+    div.innerHTML = `
+      <div class="out-file-header">
+        <span class="out-file-name">📄 ${fileDef.name}</span>
+        ${fileDef.anonymize ? '<span class="sect-badge" style="background:#FEF3C7;color:#92400E">🔒 Blinded</span>' : ''}
+      </div>
+      <div class="out-file-desc">${fileDef.desc}</div>
+      <div class="out-file-tags">
+        ${tagsHtml || '<span class="out-file-empty">⚠ No matching sections found — file will be empty</span>'}
+      </div>
+    `;
+    container.appendChild(div);
+  }
+}
+
+// ── Document generation ───────────────────────────────────────────────────────
+async function generateFiles() {
+  const btn = document.getElementById('generateBtn');
+  btn.disabled = true;
+  show('step4');
+  st.blobs = {};
+  const downloadList = document.getElementById('downloadList');
+  downloadList.innerHTML = '';
+
+  const modeDef = MODES[st.mode];
+  const total = modeDef.files.length;
+
+  for (let i = 0; i < total; i++) {
+    const fileDef = modeDef.files[i];
+    const pct = Math.round((i / total) * 90);
+    setProgress(pct, `Building ${fileDef.label}…`);
+    await sleep(10); // yield to UI
+
+    try {
+      const elems = getElemsForFile(fileDef);
+      if (elems.length === 0 && fileDef.sections !== 'all') {
+        // Skip empty supplementary etc.
+        continue;
+      }
+      const blob = await buildDocx(elems, fileDef.anonymize || false);
+      st.blobs[fileDef.name] = blob;
+
+      // Add download item
+      const div = document.createElement('div');
+      div.className = 'out-file';
+      div.innerHTML = `
+        <div class="out-file-header">
+          <span class="out-file-name">✅ ${fileDef.name}</span>
+          <button class="btn btn-sm btn-primary" onclick="downloadOne('${fileDef.name}')">⬇ Download</button>
+        </div>
+        <div class="out-file-desc">${fileDef.desc} — ${elems.length} content blocks, ${fmtSize(blob.size)}</div>
+      `;
+      downloadList.appendChild(div);
+    } catch(e) {
+      const div = document.createElement('div');
+      div.className = 'out-file';
+      div.innerHTML = `<div class="out-file-header"><span class="out-file-name">❌ ${fileDef.name}</span></div>
+        <div class="alert alert-err" style="margin:0">Error: ${e.message}</div>`;
+      downloadList.appendChild(div);
+      console.error('Error building', fileDef.name, e);
+    }
+  }
+
+  setProgress(100, 'Done!');
+  setTimeout(() => setProgress(-1), 1000);
+  btn.disabled = false;
+}
+
+function getElemsForFile(fileDef) {
+  if (fileDef.sections === 'all') return st.bodyElems;
+  return st.bodyElems.filter(e => fileDef.sections.includes(e.sectionKey));
+}
+
+async function buildDocx(elems, anonymize) {
+  // Load original document XML
+  const origXml = await st.zip.file('word/document.xml').async('string');
+  const parser = new DOMParser();
+  const xmlDoc = parser.parseFromString(origXml, 'application/xml');
+  const body = xmlDoc.getElementsByTagNameNS(W, 'body')[0];
+
+  // Clear body content
+  while (body.firstChild) body.removeChild(body.firstChild);
+
+  // If anonymous mode, prepend a notice paragraph
+  if (anonymize) {
+    const noticePara = buildNoticeParagraph(xmlDoc);
+    body.appendChild(noticePara);
+  }
+
+  // Append selected elements (cloned)
+  for (const elem of elems) {
+    body.appendChild(elem.element.cloneNode(true));
+  }
+
+  // Always keep sectPr at end
+  if (st.sectPr) body.appendChild(st.sectPr.cloneNode(true));
+
+  // Serialize
+  const newXml = new XMLSerializer().serializeToString(xmlDoc);
+
+  // Find relationship IDs used by selected elements
+  const usedRIds = new Set();
+  for (const elem of elems) gatherRIds(elem.element, usedRIds);
+
+  // Filter relationships
+  const relsStr = await st.zip.file('word/_rels/document.xml.rels').async('string');
+  const relsDoc = parser.parseFromString(relsStr, 'application/xml');
+  const CORE_TYPES = ['styles','settings','fontTable','theme','endnotes',
+                      'footnotes','numbering','webSettings','comments'];
+  const allRels = Array.from(relsDoc.getElementsByTagName('Relationship'));
+  const keepRels = allRels.filter(r => {
+    const id = r.getAttribute('Id');
+    const type = r.getAttribute('Type') || '';
+    return usedRIds.has(id) || CORE_TYPES.some(t => type.includes(t));
+  });
+
+  // Rebuild rels doc
+  const relsRoot = relsDoc.documentElement;
+  while (relsRoot.firstChild) relsRoot.removeChild(relsRoot.firstChild);
+  keepRels.forEach(r => relsRoot.appendChild(r));
+  const newRels = new XMLSerializer().serializeToString(relsDoc);
+
+  // Build new ZIP from original
+  const newZip = new JSZip();
+  const copyPromises = [];
+  st.zip.forEach((path, entry) => {
+    if (entry.dir) return;
+    if (path === 'word/document.xml' || path === 'word/_rels/document.xml.rels') return;
+    if (path.startsWith('word/media/')) {
+      // Only include media referenced by kept relationships
+      const fname = path.replace('word/media/', '');
+      const needed = keepRels.some(r => {
+        const target = r.getAttribute('Target') || '';
+        return target.includes(fname);
+      });
+      if (!needed) return;
+    }
+    copyPromises.push(entry.async('arraybuffer').then(d => newZip.file(path, d)));
+  });
+  await Promise.all(copyPromises);
+
+  newZip.file('word/document.xml', newXml);
+  newZip.file('word/_rels/document.xml.rels', newRels);
+
+  return newZip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+}
+
+function buildNoticeParagraph(xmlDoc) {
+  const p = xmlDoc.createElementNS(W, 'w:p');
+  const pPr = xmlDoc.createElementNS(W, 'w:pPr');
+  const jc  = xmlDoc.createElementNS(W, 'w:jc');
+  jc.setAttributeNS(W, 'w:val', 'center');
+  pPr.appendChild(jc);
+  p.appendChild(pPr);
+
+  const r  = xmlDoc.createElementNS(W, 'w:r');
+  const rPr = xmlDoc.createElementNS(W, 'w:rPr');
+  const b  = xmlDoc.createElementNS(W, 'w:b');
+  const i  = xmlDoc.createElementNS(W, 'w:i');
+  const color = xmlDoc.createElementNS(W, 'w:color');
+  color.setAttributeNS(W, 'w:val', '7C3AED');
+  rPr.appendChild(b); rPr.appendChild(i); rPr.appendChild(color);
+  const t = xmlDoc.createElementNS(W, 'w:t');
+  t.textContent = '[ANONYMOUS SUBMISSION — Author information removed for blind peer review. See title_page.docx for author details.]';
+  r.appendChild(rPr); r.appendChild(t);
+  p.appendChild(r);
+  return p;
+}
+
+function gatherRIds(element, set) {
+  if (element.nodeType !== 1) return;
+  for (const attr of Array.from(element.attributes)) {
+    if (attr.localName === 'embed' || attr.localName === 'id' || attr.localName === 'href') {
+      if (attr.value && attr.value.startsWith('rId')) set.add(attr.value);
+    }
+  }
+  for (const child of Array.from(element.childNodes)) gatherRIds(child, set);
+}
+
+// ── Download ─────────────────────────────────────────────────────────────────
+function downloadOne(name) {
+  const blob = st.blobs[name];
+  if (blob) saveAs(blob, name);
+}
+
+async function downloadAll() {
+  const entries = Object.entries(st.blobs);
+  if (!entries.length) return;
+  if (entries.length === 1) { downloadOne(entries[0][0]); return; }
+
+  const zip = new JSZip();
+  for (const [name, blob] of entries) {
+    zip.file(name, await blob.arrayBuffer());
+  }
+  const zipBlob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+  saveAs(zipBlob, `${st.filename}_submission.zip`);
+}
+
+// ── Utilities ─────────────────────────────────────────────────────────────────
+function show(id) { document.getElementById(id)?.classList.remove('hidden'); }
+function hide(id) { document.getElementById(id)?.classList.add('hidden'); }
+
+function setProgress(pct, msg) {
+  const wrap = document.getElementById('genProgress');
+  if (pct < 0) { wrap.classList.add('hidden'); return; }
+  wrap.classList.remove('hidden');
+  document.getElementById('progressFill').style.width = pct + '%';
+  document.getElementById('progressMsg').textContent = msg;
+}
+
+function showProgress(on, msg='', pct=0) {
+  if (on) setProgress(pct, msg);
+  else setProgress(-1, '');
+}
+
+function showAlert(parentId, msg, type='info') {
+  const el = document.getElementById(parentId);
+  const a = document.createElement('div');
+  a.className = `alert alert-${type}`;
+  a.textContent = msg;
+  el.appendChild(a);
+  setTimeout(() => a.remove(), 7000);
+}
+
+function fmtSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1048576) return (bytes/1024).toFixed(1) + ' KB';
+  return (bytes/1048576).toFixed(1) + ' MB';
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function resetApp() {
+  st.zip = null; st.filename = ''; st.bodyElems = [];
+  st.sections = {}; st.blobs = {}; st.sectPr = null;
+  hide('step2'); hide('step3'); hide('step4');
+  hide('fileLoadedBanner');
+  document.getElementById('fileInput').value = '';
+  document.getElementById('sectionsGrid').innerHTML = '';
+  document.getElementById('detectNote').textContent = '';
+  document.getElementById('downloadList').innerHTML = '';
+}
+</script>
+</body>
+</html>
