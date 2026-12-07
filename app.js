@@ -103,42 +103,164 @@ const MODES = {
 // null = the guidelines don't ask for it, so the preset uses the neutral default (off / keep in the text)
 // ─────────────────────────────────────────────────────────────────────────────
 const CHECKED = 'December 2026';
+// Word-count rules differ by journal. A spec says which sections count and whether captions,
+// references, table text or "N words per figure/table" are included.
+const ALL_FRONT = ['title', 'highlights', 'abstract', 'keywords', 'authors', 'affiliations'];
+const STATEMENTS = ['ack', 'funding', 'auth_contrib', 'conflict', 'data_avail'];
+const W_MAIN = { keys: MAIN_TEXT };
+const BES_TITLE = ['ack', 'funding', 'auth_contrib', 'conflict', 'data_avail'];
+const REABIC_TITLE = ['ack', 'funding', 'auth_contrib', 'conflict'];
+
+// null / missing = the guidelines don't ask for it, so the preset uses the neutral default
 const JOURNALS = {
+    // ── Invasion biology
     bioinv: {
-        name: 'Biological Invasions', url: 'https://link.springer.com/journal/10530/submission-guidelines',
-        mode: 'titlepage', ln: null, ds: null, figures: 'keep', tables: null,
-        limits: { words: { soft: 8000, keys: MAIN_TEXT, label: 'Main text (a guide: “the average original paper contains approximately 8,000 words”)' }, abstract: [150, 250], keywords: [4, 6] },
+        group: 'Invasion biology', name: 'Biological Invasions', url: 'https://link.springer.com/journal/10530/submission-guidelines',
+        mode: 'titlepage', figures: 'keep',
+        limits: { words: { soft: 8000, ...W_MAIN, label: 'Main text (the journal gives ~8,000 as a guide)' }, abstract: [150, 250], keywords: [4, 6] },
         notes: ['A separate title page is required, with the acknowledgements on it.', 'Figures go within the body of the text.'],
     },
-    ddi: {
-        name: 'Diversity and Distributions', url: 'https://onlinelibrary.wiley.com/page/journal/14724642/homepage/forauthors.html',
-        mode: 'blind', ln: null, ds: null, figures: 'end', tables: 'end',
-        limits: { words: { max: 6000, keys: [...MAIN_TEXT, 'ack'], label: 'Introduction to end of Acknowledgements' }, abstract: [null, 300], keywords: [6, 10] },
-        notes: ['Abstract structured as Aim, Location, Methods, Results, Main conclusions.', 'The anonymised file needs a running title under 40 characters.', 'The identifying title page also needs a biosketch of 30–100 words.'],
+    bir: {
+        group: 'Invasion biology', name: 'BioInvasions Records', url: 'https://reabic.net/journals/bir/Submission.aspx',
+        mode: 'blind', ln: true, figures: 'end', tables: 'end', titleExtra: REABIC_TITLE,
+        limits: { keywords: [null, 7] },
+        notes: ['Author contributions, ORCIDs, acknowledgements, funding, conflicts of interest, ethics and permits go only on the title page.', 'Tables and figures are embedded after the references.', 'Delete the document owner in the file properties (this tool does it for the blinded file).'],
     },
-    gcb: {
-        name: 'Global Change Biology', url: 'https://onlinelibrary.wiley.com/page/journal/13652486/homepage/forauthors.html',
-        mode: 'standard', ln: true, ds: true, figures: null, tables: null,
-        limits: { words: { max: 8000, keys: [...MAIN_TEXT, 'ack'], label: 'Main body including Acknowledgements' }, abstract: [null, 300], keywords: [6, 10] },
-        notes: ['Title page needs a running title under 45 characters and the corresponding author’s phone and e-mail.', 'The guidelines page doesn’t say whether review is blinded.'],
-    },
-    ecography: {
-        name: 'Ecography', url: 'https://www.ecography.org/authors/author-guidelines',
-        mode: 'blind', ln: true, ds: true, figures: 'keep', tables: 'end',
-        limits: { words: { max: 5000, keys: ['intro', 'methods', 'results', 'discussion', 'conclusions'], label: 'Introduction through Discussion' }, abstract: [null, 300], figtab: 6 },
-        notes: ['Title page goes in a separate file; the manuscript must contain no author information.', 'Captions go in the manuscript; tables on separate pages.'],
+    mbi: {
+        group: 'Invasion biology', name: 'Management of Biological Invasions', url: 'https://reabic.net/journals/mbi/Submission.aspx',
+        mode: 'blind', ln: true, ds: false, figures: 'end', tables: 'end', titleExtra: REABIC_TITLE,
+        limits: { abstract: [null, 300], keywords: [5, 7] },
+        notes: ['Single-spaced, 12-pt Times New Roman, paragraphs separated by a blank line.', 'Running title up to 70 characters on the first page of the manuscript.', 'Author contributions, ORCIDs, acknowledgements, funding and conflicts of interest go only on the title page.'],
     },
     neobiota: {
-        name: 'NeoBiota', url: 'https://neobiota.pensoft.net/about#Author-Guidelines',
-        mode: 'standard', ln: true, ds: true, figures: 'captions', tables: null, figFiles: true,
+        group: 'Invasion biology', name: 'NeoBiota', url: 'https://neobiota.pensoft.net/about#Author-Guidelines',
+        mode: 'standard', ln: true, ds: true, figures: 'captions', figFiles: true,
         limits: { keywords: [null, 8] },
         notes: ['Single-blind review.', 'Figure legends go immediately after the References; figure titles up to 15 words, legends up to 300.'],
     },
+    // ── Ecology
+    ecollett: {
+        group: 'Ecology', name: 'Ecology Letters', url: 'https://onlinelibrary.wiley.com/page/journal/14610248/homepage/forauthors.html',
+        mode: 'standard', ds: true,
+        limits: { words: { max: 5000, ...W_MAIN, label: 'Main text, without abstract, acknowledgements, references and legends' }, abstract: [null, 150], keywords: [null, 10], figtab: { max: 6, label: 'figures, tables and text boxes' } },
+        notes: ['Title page: authorship statement, data accessibility statement, running title under 45 characters, and the word, reference, figure and table counts.'],
+    },
+    ecology: {
+        group: 'Ecology', name: 'Ecology (ESA)', url: 'https://esajournals.onlinelibrary.wiley.com/hub/journal/19399170/author-guidelines',
+        mode: 'standard', ln: true, ds: true, figures: 'grouped', tables: 'end',
+        limits: { abstract: [null, 350], keywords: [6, 12] },
+        notes: ['Articles are limited to 30 pages (title page to figures), which this tool can’t count.', 'Tables after the References; figure captions grouped before the first figure; each table and figure on its own page.', 'Key words go on the title page, in alphabetical order, separated by semicolons.'],
+    },
+    ecosphere: {
+        group: 'Ecology', name: 'Ecosphere', url: 'https://esajournals.onlinelibrary.wiley.com/hub/journal/21508925/author-guidelines',
+        mode: 'standard', ln: true, ds: true, figures: 'grouped', tables: 'end',
+        limits: { abstract: [null, 350], keywords: [6, 12] },
+        notes: ['No page limit.', 'Tables after the References; figure captions grouped before the figures.'],
+    },
+    ecography: {
+        group: 'Ecology', name: 'Ecography', url: 'https://www.ecography.org/authors/author-guidelines',
+        mode: 'blind', ln: true, ds: true, figures: 'keep', tables: 'end',
+        limits: { words: { max: 5000, keys: [...MAIN_TEXT], label: 'Introduction through Discussion' }, abstract: [null, 300], figtab: { max: 6, label: 'figures, tables and boxes' } },
+        notes: ['Title page goes in a separate file; the manuscript must contain no author information.', 'Captions go in the manuscript; tables on separate pages.'],
+    },
+    gcb: {
+        group: 'Ecology', name: 'Global Change Biology', url: 'https://onlinelibrary.wiley.com/page/journal/13652486/homepage/forauthors.html',
+        mode: 'standard', ln: true, ds: true,
+        limits: { words: { max: 8000, keys: [...MAIN_TEXT, 'ack'], label: 'Main body including Acknowledgements' }, abstract: [null, 300], keywords: [6, 10] },
+        notes: ['Title page needs a running title under 45 characters and the corresponding author’s phone and e-mail.', 'The guidelines page doesn’t say whether review is blinded.'],
+    },
+    janimecol: {
+        group: 'Ecology', name: 'Journal of Animal Ecology', url: 'https://besjournals.onlinelibrary.wiley.com/hub/journal/13652656/author-guidelines',
+        mode: 'blind', ln: true, ds: true, titleExtra: BES_TITLE,
+        limits: { words: { max: 8500, keys: [...ALL_FRONT, ...MAIN_TEXT, ...STATEMENTS, 'references'], captions: true, label: 'Everything: title page, abstract, text, references and legends' }, abstract: [null, 350], keywords: [null, 8] },
+        notes: ['Abstract as simple, factual, numbered statements.', 'Title page (separate file) holds acknowledgements, conflict of interest and author contributions.'],
+    },
+    jappl: {
+        group: 'Ecology', name: 'Journal of Applied Ecology', url: 'https://besjournals.onlinelibrary.wiley.com/hub/journal/13652664/about/author-guidelines',
+        mode: 'blind', ln: true, ds: true, titleExtra: BES_TITLE,
+        limits: { words: { max: 7000, keys: [...ALL_FRONT, ...MAIN_TEXT, ...STATEMENTS], captions: true, label: 'Everything except references and supporting information' }, abstract: [null, 350], keywords: [null, 8] },
+        notes: ['Abstract as numbered statements; the last one headed “Synthesis and applications” or “Policy implications”.', 'Title page (separate file) holds acknowledgements, author contributions, data availability and conflict of interest.'],
+    },
+    jecol: {
+        group: 'Ecology', name: 'Journal of Ecology', url: 'https://besjournals.onlinelibrary.wiley.com/hub/journal/13652745/author-guidelines',
+        mode: 'blind', ln: true, ds: true, titleExtra: BES_TITLE,
+        limits: { words: { soft: 8000, ...W_MAIN, label: 'Research article (“typically 8000 words”)' }, abstract: [null, 350], keywords: [null, 8] },
+        notes: ['Abstract as numbered statements; the last one headed “Synthesis”.', 'Title page (separate file) holds acknowledgements, author contributions, data availability and conflict of interest.'],
+    },
+    mee: {
+        group: 'Ecology', name: 'Methods in Ecology and Evolution', url: 'https://besjournals.onlinelibrary.wiley.com/hub/journal/2041210X/author-guidelines',
+        mode: 'blind', ln: true, ds: true, titleExtra: BES_TITLE,
+        limits: { words: { max: 8000, keys: [...ALL_FRONT, ...MAIN_TEXT, ...STATEMENTS, 'references'], captions: true, label: 'Research article, 7,000–8,000 including captions, statements and references' }, abstract: [null, 350], keywords: [null, 8] },
+        notes: ['Abstract numbered 1–4.', 'Title page (uploaded as “not for review”) holds a running headline up to 45 characters, acknowledgements, data availability, conflict of interest and author contributions.'],
+    },
+    oikos: {
+        group: 'Ecology', name: 'Oikos', url: 'https://www.oikosjournal.org/authors/author-guidelines',
+        mode: 'blind', ln: true, ds: true, figures: 'keep', tables: 'end',
+        limits: { abstract: [null, 300] },
+        notes: ['Title page goes in a separate file; the main text must contain no author information.', 'Captions go in the manuscript; legends double-spaced on separate pages.'],
+    },
+    // ── Biogeography & macroecology
+    ddi: {
+        group: 'Biogeography & macroecology', name: 'Diversity and Distributions', url: 'https://onlinelibrary.wiley.com/page/journal/14724642/homepage/forauthors.html',
+        mode: 'blind', figures: 'end', tables: 'end',
+        limits: { words: { max: 6000, keys: [...MAIN_TEXT, 'ack'], label: 'Introduction to end of Acknowledgements' }, abstract: [null, 300], keywords: [6, 10] },
+        notes: ['Abstract structured as Aim, Location, Methods, Results, Main conclusions.', 'The anonymised file needs a running title under 40 characters.', 'The identifying title page also needs a biosketch of 30–100 words.'],
+    },
+    geb: {
+        group: 'Biogeography & macroecology', name: 'Global Ecology and Biogeography', url: 'https://onlinelibrary.wiley.com/page/journal/14668238/homepage/forauthors.html',
+        mode: 'blind', ln: true, figures: 'end', tables: 'end',
+        limits: { words: { soft: 5000, ...W_MAIN, label: 'Main body (“roughly 5000 words”)' }, abstract: [null, 300], keywords: [6, 10], figtab: { soft: 8, label: 'display pieces (six to eight)' } },
+        notes: ['Abstract structured as Aim, Location, Time period, Major taxa studied, Methods, Results, Main conclusions.', 'Blinded file: title, running title under 40 characters, abstract and keywords, text, references, data and code statement, tables, figure legends and figures.', 'The data and code statement must not identify the authors.'],
+    },
+    jbi: {
+        group: 'Biogeography & macroecology', name: 'Journal of Biogeography', url: 'https://onlinelibrary.wiley.com/page/journal/13652699/homepage/forauthors.html',
+        mode: 'blind', figures: 'grouped', tables: 'end',
+        limits: { words: { max: 6000, ...W_MAIN, label: 'Research Article text' }, abstract: [null, 300], keywords: [6, 10], figtab: { soft: 6, label: 'tables and figures (“up to ~6”)' } },
+        notes: ['Abstract structured as Aim, Location, Taxon, Methods, Results, Main conclusions.', 'Running title under 40 characters; title up to 115 characters, no Latin binomials.', 'Tables, then the list of figure legends, then the embedded figures.'],
+    },
+    // ── Freshwater & aquatic
+    aqc: {
+        group: 'Freshwater & aquatic', name: 'Aquatic Conservation', url: 'https://onlinelibrary.wiley.com/page/journal/10990755/homepage/forauthors.html',
+        mode: 'standard',
+        limits: { words: { max: 6000, keys: [...MAIN_TEXT], captions: true, label: 'Main text including Methods and figure/table legends' }, abstract: [null, 250], keywords: [null, 10], figtab: { max: 6, label: 'figures, tables and boxes' } },
+        notes: ['Single-blind review.', 'Abstract as a single paragraph; title up to 180 characters.'],
+    },
+    fwb: {
+        group: 'Freshwater & aquatic', name: 'Freshwater Biology', url: 'https://onlinelibrary.wiley.com/page/journal/13652427/homepage/forauthors.html',
+        mode: 'standard', figures: 'end', tables: 'end',
+        limits: { words: { soft: 9000, keys: [...MAIN_TEXT, 'references'], label: 'Text plus references (preferably not over 9,000)' }, abstract: [null, 500], keywords: [5, 5] },
+        notes: ['Summary in short numbered paragraphs.', 'Five keywords, each normally not more than two words.', 'Taken from the author guidelines printed in the journal’s issues: the online page could not be read when this was checked, so confirm there.'],
+    },
     hydrobiologia: {
-        name: 'Hydrobiologia', url: 'https://www.springer.com/10750/submission-guidelines',
-        mode: 'standard', ln: null, ds: null, figures: null, tables: null,
+        group: 'Freshwater & aquatic', name: 'Hydrobiologia', url: 'https://www.springer.com/10750/submission-guidelines',
+        mode: 'standard',
         limits: { abstract: [150, 200], keywords: [4, 6] },
         notes: ['Abstracts longer than 200 words cannot be uploaded.'],
+    },
+    // ── Conservation & environment
+    biocon: {
+        group: 'Conservation & environment', name: 'Biological Conservation', url: 'https://www.sciencedirect.com/journal/biological-conservation/publish/guide-for-authors',
+        mode: 'blind', figFiles: true, titleExtra: ['ack', 'conflict'],
+        limits: { words: { max: 8000, keys: [...ALL_FRONT, ...MAIN_TEXT, ...STATEMENTS, 'references'], captions: true, perFigTab: 300, label: 'Text and references, each figure or table counting as 300 words' }, abstract: [null, 250], keywords: [1, 7], highlights: true },
+        notes: ['Acknowledgements only on the title page.', 'Figures as separate files (Figure_1, Figure_2…).', 'Highlights as a separate file: 3–5 bullets, max 85 characters each.'],
+    },
+    consbio: {
+        group: 'Conservation & environment', name: 'Conservation Biology', url: 'https://conbio.onlinelibrary.wiley.com/hub/journal/15231739/homepage/forauthors.html',
+        mode: 'blind', ln: true, figures: 'end', tables: 'end', titleExtra: ['ack'],
+        limits: { words: { max: 7000, keys: ['abstract', 'keywords', ...MAIN_TEXT, ...STATEMENTS], label: 'Abstract through Acknowledgements, without references, legends or tables' }, abstract: [null, 300], keywords: [5, 8] },
+        notes: ['Cover page as a separate file: impact statement, 5–8 keywords, word count and the Acknowledgements.', 'Tables and figures after the references, in that order; no text boxes.', 'Abstract limit of 300 words is from the journal’s style guide.'],
+    },
+    ecolind: {
+        group: 'Conservation & environment', name: 'Ecological Indicators', url: 'https://www.sciencedirect.com/journal/ecological-indicators/publish/guide-for-authors',
+        mode: 'standard', figFiles: true,
+        limits: { abstract: [null, 250], keywords: [1, 7], highlights: true },
+        notes: ['Single-anonymised review.', 'Figures in the text and also as separate files.', 'Highlights: 3–5 bullets, max 85 characters each.'],
+    },
+    stoten: {
+        group: 'Conservation & environment', name: 'Science of the Total Environment', url: 'https://www.sciencedirect.com/journal/science-of-the-total-environment/publish/guide-for-authors',
+        mode: 'standard', ln: true, figFiles: true,
+        limits: { words: { soft: 7000, ...W_MAIN, label: 'Main text without references (typically 5,000–7,000)' }, abstract: [null, 300], keywords: [1, 7], figtab: { max: 8, label: 'figures plus tables' }, highlights: true },
+        notes: ['Single-anonymised review.', 'A graphical abstract is required.', 'Highlights: 3–5 bullets, max 85 characters each.', 'References ideally up to 50.'],
     },
 };
 
@@ -158,7 +280,12 @@ function counts() {
     const keywords = kwText ? kwText.split(/\s*[;,·•|]\s*/).map(x => x.trim()).filter(x => x && !/^key[\s-]?words?$/i.test(x)).length : 0;
     const tables = nonSupp.filter(e => e.kind === 'tbl').length;
     const figures = nonSupp.filter(e => e.images && e.words < 25).length;
-    return { body, absWords, hasAbstract: abs.length > 0, keywords, tables, figures, references: nonSupp.filter(e => e.key === 'references' && !e.isHeader && e.text.length > 20).length };
+    const captionWords = nonSupp.filter(e => isCaption(e)).reduce((a, e) => a + e.words, 0);
+    const hl = st.elems.filter(e => e.key === 'highlights' && !e.isHeader && e.text);
+    const words = spec => body(spec.keys) + (spec.captions ? captionWords : 0) + (spec.perFigTab ? spec.perFigTab * (tables + figures) : 0);
+    return { body, words, absWords, hasAbstract: abs.length > 0, keywords, tables, figures,
+        highlights: { n: hl.length, long: hl.filter(e => e.text.replace(/^[•\-–*\s]+/, '').length > 85).length },
+        references: nonSupp.filter(e => e.key === 'references' && !e.isHeader && e.text.length > 20).length };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -241,8 +368,8 @@ function arrange(elems, figMode, tabMode) {
         }
     }
     if (figs.length) {
-        const block = figMode === 'captions'
-            ? figs.filter(f => f.cap).map(f => f.cap)
+        const block = figMode === 'captions' ? figs.filter(f => f.cap).map(f => f.cap)
+            : figMode === 'grouped' ? [...figs.filter(f => f.cap).map(f => f.cap), ...figs.map(f => f.fig)]
             : figs.flatMap(f => f.cap ? [f.fig, f.cap] : [f.fig]);
         const at = lastIdx(['fig_captions']);
         if (at >= 0) rest.splice(at + 1, 0, ...block);
@@ -639,7 +766,15 @@ const fileClass = id => id === 'title_page' ? 'title_page' : (id === 'supplement
 const fileShort = f => f.id === 'title_page' ? 'Title page' : f.id === 'supplementary' ? 'Supplement' : f.blind ? 'Blinded' : 'Manuscript';
 
 function filesFor(mode) {
-    return MODES[mode].files.map(f => ({ ...f, elems: f.sections === 'all' ? st.elems : st.elems.filter(e => f.sections.includes(e.key)) }));
+    const extra = (JOURNALS[st.journal] || {}).titleExtra || [];
+    return MODES[mode].files.map(f => {
+        let sections = f.sections;
+        const hasTitle = MODES[mode].files.some(x => x.id === 'title_page');
+        if (extra.length && hasTitle && sections !== 'all') {
+            sections = f.id === 'title_page' ? [...new Set([...sections, ...extra])] : sections.filter(k => !extra.includes(k));
+        }
+        return { ...f, sections, elems: sections === 'all' ? st.elems : st.elems.filter(e => sections.includes(e.key)) };
+    });
 }
 
 function renderStats() {
@@ -655,13 +790,13 @@ function renderJournal() {
     const c = counts();
     const rows = [];
     // status: 'ok' | 'na' (guide only / not stated) | text of the problem
-    const row = (status, label, value, limit) => rows.push(`<li class="${status === 'ok' ? 'ok' : status === 'na' ? 'na' : 'bad'}"><span class="jl">${label}${status !== 'ok' && status !== 'na' ? `<em>${status}</em>` : ''}</span><span class="jv">${value}</span><span class="jlim">${limit}</span></li>`);
+    const row = (status, label, value, limit, sub = '') => rows.push(`<li class="${status === 'ok' ? 'ok' : status === 'na' ? 'na' : 'bad'}"><span class="jl">${label}${status !== 'ok' && status !== 'na' ? `<em>${status}</em>` : ''}${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="jv">${value}</span><span class="jlim">${limit}</span></li>`);
     const range = (n, mn, mx, few, many) => n < (mn ?? -Infinity) ? few : n > (mx ?? Infinity) ? many : 'ok';
     const L = j.limits;
     if (L.words) {
-        const n = c.body(L.words.keys);
-        if (L.words.max) row(range(n, null, L.words.max, '', `${(n - L.words.max).toLocaleString()} over`), 'Main text words', n.toLocaleString(), `max ${L.words.max.toLocaleString()}`);
-        else row(n > L.words.soft ? 'na' : 'ok', 'Main text words', n.toLocaleString(), `about ${L.words.soft.toLocaleString()}, a guide`);
+        const n = c.words(L.words);
+        if (L.words.max) row(range(n, null, L.words.max, '', `${(n - L.words.max).toLocaleString()} over`), 'Words', n.toLocaleString(), `max ${L.words.max.toLocaleString()}`, L.words.label);
+        else row(n > L.words.soft ? 'na' : 'ok', 'Words', n.toLocaleString(), `about ${L.words.soft.toLocaleString()}`, L.words.label);
     }
     if (L.abstract) {
         const [mn, mx] = L.abstract;
@@ -669,9 +804,17 @@ function renderJournal() {
     }
     if (L.keywords) {
         const [mn, mx] = L.keywords;
-        row(c.keywords ? range(c.keywords, mn, mx, 'too few', 'too many') : 'not found', 'Keywords', c.keywords || '–', mn != null ? `${mn}–${mx}` : `up to ${mx}`);
+        row(c.keywords ? range(c.keywords, mn, mx, 'too few', 'too many') : 'not found', 'Keywords', c.keywords || '–', mn == null ? `up to ${mx}` : mn === mx ? `exactly ${mx}` : `${mn}–${mx}`);
     }
-    if (L.figtab) { const n = c.tables + c.figures; row(range(n, null, L.figtab, '', `${n - L.figtab} over`), 'Figures and tables', n, `max ${L.figtab} combined`); }
+    if (L.figtab) {
+        const n = c.tables + c.figures;
+        if (L.figtab.max) row(range(n, null, L.figtab.max, '', `${n - L.figtab.max} over`), 'Figures and tables', n, `max ${L.figtab.max}`, L.figtab.label);
+        else row(n > L.figtab.soft ? 'na' : 'ok', 'Figures and tables', n, `about ${L.figtab.soft}`, L.figtab.label);
+    }
+    if (L.highlights) {
+        const h = c.highlights;
+        row(!h.n ? 'not found' : h.n < 3 ? 'too few' : h.n > 5 ? 'too many' : h.long ? `${h.long} over 85 characters` : 'ok', 'Highlights', h.n || '–', '3–5 bullets, ≤85 characters', 'Required, as a separate file');
+    }
     const bad = rows.filter(r => r.startsWith('<li class="bad"')).length;
     els.journalCard.hidden = false;
     els.journalCard.className = 'journal-card' + (bad ? ' has-bad' : '');
@@ -701,7 +844,7 @@ function applyJournal(key) {
 
 function renderOutline() {
     const opts = SECTIONS.map(x => `<option value="${x.key}">${x.label}</option>`).join('');
-    const files = MODES[st.mode].files;
+    const files = filesFor(st.mode);
     const dests = key => {
         const hit = files.filter(f => f.sections === 'all' || f.sections.includes(key));
         return hit.length ? hit.map(f => `<span class="dest ${fileClass(f.id)}">${fileShort(f)}</span>`).join('') : '<span class="dest none">Left out</span>';
@@ -935,6 +1078,12 @@ els.modes.addEventListener('click', e => {
     els.results.hidden = true;
 });
 [els.optLn, els.optDs, els.optFig, els.optNote, els.figPlace, els.tabPlace].forEach(o => o.addEventListener('change', () => { renderPlan(); els.results.hidden = true; }));
+(function buildJournalMenu() {
+    const groups = {};
+    for (const [k, j] of Object.entries(JOURNALS)) (groups[j.group] ||= []).push([k, j]);
+    els.journal.innerHTML = '<option value="">No preset, I’ll choose</option>' + Object.entries(groups).map(([g, list]) =>
+        `<optgroup label="${esc(g)}">${list.sort((a, b) => a[1].name.localeCompare(b[1].name)).map(([k, j]) => `<option value="${k}">${esc(j.name)}</option>`).join('')}</optgroup>`).join('');
+})();
 els.journal.addEventListener('change', () => applyJournal(els.journal.value));
 els.generate.addEventListener('click', generate);
 els.files.addEventListener('click', e => { const b = e.target.closest('[data-dl]'); if (b) { const o = st.outputs[+b.dataset.dl]; save(o.name, o.blob); } });

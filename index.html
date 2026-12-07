@@ -75,15 +75,7 @@
         <div class="step-head"><span class="num">2</span><div><h2>Choose the files</h2><p>Pick your journal to set everything at once, or choose the submission type and formatting yourself.</p></div></div>
         <div class="journal-row">
             <label for="journal">Journal</label>
-            <select id="journal">
-                <option value="">No preset, I’ll choose</option>
-                <option value="bioinv">Biological Invasions</option>
-                <option value="ddi">Diversity and Distributions</option>
-                <option value="ecography">Ecography</option>
-                <option value="gcb">Global Change Biology</option>
-                <option value="hydrobiologia">Hydrobiologia</option>
-                <option value="neobiota">NeoBiota</option>
-            </select>
+            <select id="journal"></select>
         </div>
         <div id="journal-card" class="journal-card" hidden></div>
 
@@ -96,6 +88,7 @@
                 <select id="fig-place">
                     <option value="keep">Keep in the text</option>
                     <option value="end">Move to the end</option>
+                    <option value="grouped">End: captions, then figures</option>
                     <option value="captions">Remove; captions at the end</option>
                 </select></label>
             <label class="place"><span><b>Tables</b>Where the tables go</span>

@@ -308,3 +308,5 @@ a { color: inherit; text-underline-offset: 3px; }
 .place { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; color: var(--muted); }
 .place b { display: block; color: var(--ink); font-weight: 700; font-size: 15px; }
 .mini-lines li.moved { color: var(--ms-ink); font-family: var(--ui); font-size: 13px; font-weight: 600; }
+.jc-rows .jl small { display: block; font-size: 12.5px; color: var(--muted); margin-top: 1px; }
+.jc-rows li.na .jv { color: var(--ink-2); }
