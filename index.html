@@ -3,104 +3,102 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Manuscript Splitter · Journal submission files from one Word document</title>
+    <title>Manuscript Splitter: journal submission files from one Word document</title>
     <meta name="description" content="Split a Word manuscript into a title page, a blinded manuscript and a supplement, with line numbers, double spacing and separate figures. Runs entirely in your browser.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,500;0,7..72,600;1,7..72,500&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230b4f8a'/><path d='M10 8h8l4 4v12H10z' fill='none' stroke='white' stroke-width='2'/><path d='M8 17h16' stroke='%23ff737c' stroke-width='2' stroke-dasharray='2 2'/></svg>">
+    <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231F4D3A'/><rect x='9' y='6' width='14' height='20' fill='white'/><path d='M5 16h22' stroke='%23FFD23F' stroke-width='2.4' stroke-dasharray='3 2'/></svg>">
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<div class="page">
 
-    <div class="top">
-        <header class="masthead">
+<header class="mat">
+    <div class="ruler" aria-hidden="true"></div>
+    <div class="mat-inner">
+        <nav class="bar">
             <a class="brand" href="./">
-                <span class="brand-mark" aria-hidden="true">
-                    <svg viewBox="0 0 32 32" width="34" height="34"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M11 7.5h7l4.5 4.5v12.5H11z" fill="none" stroke="var(--band)" stroke-width="1.9" stroke-linejoin="round"/><path d="M7.5 17h17" stroke="var(--rose)" stroke-width="2" stroke-dasharray="2.2 2"/></svg>
-                </span>
-                <span class="brand-name">Manuscript Splitter</span>
+                <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><circle cx="6" cy="6" r="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="6" cy="18" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.6 7.6 21 17M8.6 16.4 21 7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                Manuscript Splitter
             </a>
-            <nav class="top-links">
-                <a href="https://ismasa.github.io/GetReferences/" class="sister">Also: GetReferences →</a>
-                <span class="privacy-pill" title="Your document is processed by your browser and never uploaded.">
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-                    Private — nothing is uploaded
-                </span>
-            </nav>
-        </header>
-
-        <section class="hero">
-            <h1>One manuscript in, <em>submission files out.</em></h1>
-            <p class="lede">Drop your Word manuscript. You get a title page, a properly blinded manuscript and the supplement as separate files, with line numbers, double spacing and figures as separate files if the journal asks for them.</p>
-        </section>
-    </div>
-
-    <main class="flow">
-
-        <!-- 1. Upload -->
-        <section class="card step" id="upload-card">
-            <div class="step-head"><span class="num">1</span><h2>Your manuscript</h2></div>
-            <div id="drop" class="drop" tabindex="0" role="button" aria-label="Choose a Word document">
-                <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 17v-6"/><path d="m9.5 13.5 2.5-2.5 2.5 2.5"/></svg>
-                <p class="drop-title">Drop your .docx here</p>
-                <p class="drop-sub">or <span class="link-like">browse</span> · old .doc files: save as .docx in Word first</p>
+            <div class="bar-links">
+                <a href="https://ismasa.github.io/GetReferences/">GetReferences</a>
+                <a href="https://github.com/IsmaSA/manuscript-splitter">Source</a>
             </div>
-            <div id="loaded" class="loaded" hidden>
-                <div class="doc-icon">
-                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>
+        </nav>
+
+        <div class="hero">
+            <div class="hero-copy">
+                <h1>Cut one manuscript into the files a journal asks for.</h1>
+                <p>A title page, a blinded manuscript and the supplement, split from your own Word file with its formatting intact. Add line numbers, double spacing and separate figures if the journal wants them.</p>
+                <p class="private">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+                    Your file stays on your computer. Nothing is uploaded.
+                </p>
+            </div>
+
+            <!-- The sheet on the mat is the drop zone -->
+            <div class="sheet-wrap" id="upload-card">
+                <div id="drop" class="drop-sheet" tabindex="0" role="button" aria-label="Choose a Word document">
+                    <div class="zone z1"><span class="zl">Title page</span><i></i><i class="w60"></i><i class="w40 redact"></i></div>
+                    <div class="cut"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="6" cy="6" r="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="6" cy="18" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.6 7.6 21 17M8.6 16.4 21 7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
+                    <div class="zone z2"><span class="zl">Manuscript</span><i class="w80"></i><i></i><i></i><i class="w60"></i><i></i><i></i><i class="w70"></i><i></i><i></i><i class="w50"></i><i></i><i class="w80"></i><i></i><i></i></div>
+                    <div class="cut"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="6" cy="6" r="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="6" cy="18" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.6 7.6 21 17M8.6 16.4 21 7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
+                    <div class="zone z3"><span class="zl">Supplement</span><i class="w70"></i><i class="w50"></i></div>
+
+                    <div class="drop-label" id="drop-empty">
+                        <strong>Drop your .docx here</strong>
+                        <span>or <u>choose a file</u></span>
+                    </div>
                 </div>
-                <div><div id="loaded-name" class="loaded-name"></div><div id="loaded-meta" class="loaded-meta"></div></div>
-                <button id="change-file" class="btn ghost small">Change file</button>
+                <div id="loaded" class="loaded" hidden>
+                    <div><div id="loaded-name" class="loaded-name"></div><div id="loaded-meta" class="loaded-meta"></div></div>
+                    <button id="change-file" class="btn quiet">Change file</button>
+                </div>
+                <p class="sheet-note">Old .doc file? Save it as .docx in Word first.</p>
+                <input type="file" id="file-input" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
             </div>
-            <input type="file" id="file-input" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
-        </section>
+        </div>
+    </div>
+</header>
 
-        <!-- 2. Review sections -->
-        <section class="card step" id="review" hidden>
-            <div class="step-head"><span class="num">2</span><h2>Check the sections</h2></div>
-            <div id="stats" class="stats"></div>
-            <p id="outline-note" class="note"></p>
-            <ol id="outline" class="outline"></ol>
-        </section>
+<main class="desk">
 
-        <!-- 3. Choose files -->
-        <section class="card step" id="setup" hidden>
-            <div class="step-head"><span class="num">3</span><h2>Choose what to submit</h2></div>
-            <div id="modes" class="modes" role="radiogroup" aria-label="Type of submission"></div>
+    <section class="sheet step" id="review" hidden>
+        <div class="step-head"><span class="num">1</span><div><h2>Check the sections</h2><p>Each part of your manuscript and the file it will go into. Change a section if it was detected wrongly.</p></div></div>
+        <div id="stats" class="stats"></div>
+        <p id="outline-note" class="note"></p>
+        <ol id="outline" class="outline"></ol>
+    </section>
 
-            <div class="options">
-                <label class="check"><input type="checkbox" id="opt-ln"><span><b>Line numbers</b> continuous, for reviewers</span></label>
-                <label class="check"><input type="checkbox" id="opt-ds"><span><b>Double spacing</b> for all text outside tables</span></label>
-                <label class="check"><input type="checkbox" id="opt-fig"><span><b>Figures as separate files</b> Figure_1, Figure_2 … in the ZIP</span></label>
-                <label class="check" id="note-row"><input type="checkbox" id="opt-note"><span><b>Blinding note</b> one line at the top of the blinded file</span></label>
-            </div>
+    <section class="sheet step" id="setup" hidden>
+        <div class="step-head"><span class="num">2</span><div><h2>Choose the files</h2><p>Pick the kind of submission, then any formatting the journal requires.</p></div></div>
+        <div id="modes" class="modes" role="radiogroup" aria-label="Type of submission"></div>
 
-            <ul id="plan" class="plan"></ul>
-            <div id="blind-card" class="blind-card" hidden></div>
+        <div class="options">
+            <label class="check"><input type="checkbox" id="opt-ln"><span><b>Line numbers</b>Continuous, for reviewers</span></label>
+            <label class="check"><input type="checkbox" id="opt-ds"><span><b>Double spacing</b>All text outside tables</span></label>
+            <label class="check"><input type="checkbox" id="opt-fig"><span><b>Figures as separate files</b>Figure_1, Figure_2, in the ZIP</span></label>
+            <label class="check" id="note-row"><input type="checkbox" id="opt-note"><span><b>Blinding note</b>One line at the top of the blinded file</span></label>
+        </div>
 
-            <div class="actions"><button id="generate" class="btn primary">Build files</button></div>
-        </section>
+        <ul id="plan" class="plan"></ul>
+        <div id="blind-card" class="blind-card" hidden></div>
 
-        <!-- 4. Download -->
-        <section class="card step" id="results" hidden>
-            <div class="step-head"><span class="num">4</span><h2>Your files</h2></div>
-            <ul id="out-files" class="outs"></ul>
-            <div class="actions"><button id="zip-btn" class="btn primary">Download all (.zip)</button></div>
-            <p class="note small">Open each file in Word before submitting. Section detection is automatic and worth a final look.</p>
-        </section>
-    </main>
+        <div class="actions"><button id="generate" class="btn primary">Build files</button></div>
+    </section>
 
-    <footer class="site-footer">
-        <p>The original formatting, styles, equations, footnotes, headers and images are kept: the tool copies your document’s own content, it does not retype it.</p>
-        <p class="footer-links">
-            Made by <a href="https://github.com/IsmaSA" target="_blank" rel="noopener">Ismael Soto</a> ·
-            <a href="https://github.com/IsmaSA/manuscript-splitter" target="_blank" rel="noopener">Source on GitHub</a> ·
-            <a href="https://github.com/IsmaSA/manuscript-splitter/issues" target="_blank" rel="noopener">Report a problem</a>
-        </p>
+    <section class="sheet step" id="results" hidden>
+        <div class="step-head"><span class="num">3</span><div><h2>Download</h2><p>Open each file in Word before you submit. Detection is automatic and worth a final look.</p></div></div>
+        <ul id="out-files" class="outs"></ul>
+        <div class="actions"><button id="zip-btn" class="btn primary">Download all as ZIP</button></div>
+    </section>
+
+    <footer class="foot">
+        <p>The tool copies your document’s own content: styles, equations, footnotes, headers and images are kept exactly as they are.</p>
+        <p>Made by <a href="https://github.com/IsmaSA">Ismael Soto</a>. <a href="https://github.com/IsmaSA/manuscript-splitter/issues">Report a problem</a>.</p>
     </footer>
-</div>
+</main>
 
 <div id="toast" class="toast" role="status" hidden></div>
 

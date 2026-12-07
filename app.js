@@ -466,6 +466,9 @@ const els = {
     generate: $('generate'), results: $('results'), files: $('out-files'), zipBtn: $('zip-btn'), toast: $('toast'),
 };
 
+const fileClass = id => id === 'title_page' ? 'title_page' : id === 'supplementary' ? 'supplementary' : 'ms';
+const fileShort = f => f.id === 'title_page' ? 'Title page' : f.id === 'supplementary' ? 'Supplement' : f.blind ? 'Blinded' : 'Manuscript';
+
 function filesFor(mode) {
     return MODES[mode].files.map(f => ({ ...f, elems: f.sections === 'all' ? st.elems : st.elems.filter(e => f.sections.includes(e.key)) }));
 }
@@ -482,12 +485,17 @@ function renderStats() {
 }
 
 function renderOutline() {
-    const opts = SECTIONS.map(s => `<option value="${s.key}">${s.label}</option>`).join('');
-    els.outline.innerHTML = st.segs.map(s => `
-        <li class="seg g-${SECTIONS.find(x => x.key === s.key).group}${s.heading ? ' has-head' : ''}">
-            <select data-seg="${s.id}" aria-label="Section for this part">${opts.replace(`value="${s.key}"`, `value="${s.key}" selected`)}</select>
-            <div class="seg-text">${segText(s)}</div>
-            <div class="seg-meta">${s.words ? `${s.words.toLocaleString()} w` : ''}${s.tables ? ` · ${s.tables} tbl` : ''}${s.images ? ` · ${s.images} img` : ''}</div>
+    const opts = SECTIONS.map(x => `<option value="${x.key}">${x.label}</option>`).join('');
+    const files = MODES[st.mode].files;
+    const dests = key => {
+        const hit = files.filter(f => f.sections === 'all' || f.sections.includes(key));
+        return hit.length ? hit.map(f => `<span class="dest ${fileClass(f.id)}">${fileShort(f)}</span>`).join('') : '<span class="dest none">Left out</span>';
+    };
+    els.outline.innerHTML = st.segs.map(sg => `
+        <li class="seg">
+            <select data-seg="${sg.id}" aria-label="Section">${opts.replace(`value="${sg.key}"`, `value="${sg.key}" selected`)}</select>
+            <div class="seg-text">${segText(sg)}</div>
+            <div class="seg-meta"><span class="seg-words">${sg.words ? `${sg.words.toLocaleString()} words` : ''}${sg.tables ? `, ${sg.tables} table${sg.tables > 1 ? 's' : ''}` : ''}${sg.images ? `, ${sg.images} image${sg.images > 1 ? 's' : ''}` : ''}</span>${dests(sg.key)}</div>
         </li>`).join('');
     const found = new Set(st.elems.map(e => e.key));
     const missing = ['abstract', 'intro', 'methods', 'results', 'discussion', 'references'].filter(k => !found.has(k));
@@ -510,22 +518,28 @@ function renderModes() {
             <span class="mode-desc">${m.desc}</span>
         </button>`).join('');
     els.noteRow.hidden = st.mode !== 'blind';
+    if (st.segs.length) renderOutline();
+}
+
+function miniLines(f) {
+    const keys = [...new Set(f.elems.map(e => e.key))];
+    let html = keys.slice(0, 9).map(k => `<li>${LABEL[k]}</li>`).join('') + (keys.length > 9 ? `<li>and ${keys.length - 9} more</li>` : '');
+    if (f.blind) html += '<li class="gone">names</li><li class="gone">affiliations</li>';
+    return html;
 }
 
 function renderPlan() {
     const files = filesFor(st.mode);
     els.plan.innerHTML = files.map(f => {
-        const keys = [...new Set(f.elems.map(e => e.key))];
         const words = f.elems.reduce((a, e) => a + e.words, 0);
         const empty = !f.elems.length;
-        return `<li class="plan-file ${empty ? 'empty' : ''}">
-            <div class="doc-icon ${f.blind ? 'blind' : ''}">${f.blind ? lockSvg : docSvg}</div>
-            <div class="plan-body">
-                <div class="plan-name">${esc(st.base)}_${f.id}.docx ${f.blind ? '<span class="pill">blinded</span>' : ''}</div>
-                <div class="plan-desc">${empty ? 'Nothing to put in this file. It will be skipped.' : `${esc(f.desc)} · ${words.toLocaleString()} words`}</div>
-                <div class="chips">${keys.map(k => `<span class="chip">${LABEL[k]}</span>`).join('')}</div>
-            </div></li>`;
-    }).join('') + (els.optFig.checked ? `<li class="plan-file"><div class="doc-icon img">${imgSvg}</div><div class="plan-body"><div class="plan-name">figures/</div><div class="plan-desc">Every image in the manuscript as its own file (Figure_1, Figure_2 …), in order of appearance</div></div></li>` : '');
+        return `<li class="mini ${fileClass(f.id)} ${empty ? 'empty' : ''}">
+            <div class="mini-name">${esc(st.base)}_${f.id}.docx${f.blind ? ' <span class="tag-blind">blinded</span>' : ''}</div>
+            <div class="mini-desc">${empty ? 'Nothing goes in this file, so it will be skipped.' : esc(f.desc)}</div>
+            ${empty ? '' : `<ul class="mini-lines">${miniLines(f)}</ul>`}
+            <div class="mini-foot"><span>${empty ? '' : `${words.toLocaleString()} words`}</span></div>
+        </li>`;
+    }).join('') + (els.optFig.checked ? `<li class="mini fig"><div class="mini-name">figures/</div><div class="mini-desc">Each image in the manuscript as its own file, numbered in order of appearance.</div><ul class="mini-lines"><li>Figure_1</li><li>Figure_2</li><li>…</li></ul><div class="mini-foot"><span>Supplement images are left out</span></div></li>` : '');
     renderBlinding();
 }
 
@@ -573,7 +587,7 @@ async function generate() {
                 doubleSpace: els.optDs.checked && f.id !== 'title_page',
                 note: f.blind && els.optNote.checked ? 'This manuscript has been anonymised for double-blind peer review.' : '',
             });
-            st.outputs.push({ name: `${st.base}_${f.id}.docx`, blob, label: f.label, blind: !!f.blind });
+            st.outputs.push({ id: f.id, name: `${st.base}_${f.id}.docx`, blob, label: f.label, blind: !!f.blind });
         }
         if (els.optFig.checked) {
             const main = st.elems.filter(e => e.key !== 'supplementary');
@@ -592,12 +606,14 @@ async function generate() {
 function renderResults() {
     els.results.hidden = false;
     const docs = st.outputs.filter(o => !o.fig), figs = st.outputs.filter(o => o.fig);
-    els.files.innerHTML = docs.map((o, i) => `
-        <li class="out"><div class="doc-icon ${o.blind ? 'blind' : ''}">${o.blind ? lockSvg : docSvg}</div>
-            <div class="out-body"><div class="out-name">${esc(o.name)}</div><div class="out-meta">${esc(o.label)} · ${fmtSize(o.blob.size)}</div></div>
-            <button class="btn small" data-dl="${st.outputs.indexOf(o)}">Download</button></li>`).join('')
-        + (figs.length ? `<li class="out"><div class="doc-icon img">${imgSvg}</div><div class="out-body"><div class="out-name">${figs.length} figure${figs.length > 1 ? 's' : ''}</div><div class="out-meta">${figs.map(f => esc(f.name.replace('figures/', ''))).join(', ')} · included in the ZIP</div></div></li>` : '');
-    els.zipBtn.textContent = `Download all (${st.outputs.length} files, .zip)`;
+    els.files.innerHTML = docs.map(o => `
+        <li class="mini ${fileClass(o.id)}">
+            <div class="mini-name">${esc(o.name)}${o.blind ? ' <span class="tag-blind">blinded</span>' : ''}</div>
+            <div class="mini-desc">${esc(o.label)}, ${fmtSize(o.blob.size)}</div>
+            <div class="mini-foot"><span></span><button class="btn small" data-dl="${st.outputs.indexOf(o)}">Download</button></div>
+        </li>`).join('')
+        + (figs.length ? `<li class="mini fig"><div class="mini-name">${figs.length} figure${figs.length > 1 ? 's' : ''}</div><div class="mini-desc">${figs.map(f => esc(f.name.replace('figures/', ''))).join(', ')}</div><div class="mini-foot"><span>In the ZIP</span></div></li>` : '');
+    els.zipBtn.textContent = `Download all ${st.outputs.length} files as ZIP`;
     els.results.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
@@ -641,11 +657,14 @@ async function handleFile(file) {
         await readDocx(file);
         st.base = file.name.replace(/\.docx$/i, '').replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 60);
         els.loadedName.textContent = file.name;
-        els.loadedMeta.textContent = `${fmtSize(file.size)} · ${st.elems.length} paragraphs and tables`;
-        els.drop.hidden = true; els.loaded.hidden = false;
+        els.loadedMeta.textContent = `${fmtSize(file.size)}, ${st.elems.length} paragraphs and tables`;
+        els.loaded.hidden = false;
+        els.drop.classList.add('has-file');
+        $('drop-empty').innerHTML = '<strong>Ready to split</strong><span>Drop another file to replace it</span>';
         els.review.hidden = false; els.setup.hidden = false; els.results.hidden = true;
         renderStats(); renderOutline(); renderModes(); renderPlan();
         els.generate.textContent = 'Build files';
+        els.review.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (e) {
         console.error(e);
         toast('Could not read this file: ' + e.message);
@@ -655,7 +674,9 @@ async function handleFile(file) {
 
 function reset() {
     Object.assign(st, { zip: null, base: '', docXml: '', elems: [], segs: [], outputs: [] });
-    els.drop.hidden = false; els.loaded.hidden = true;
+    els.loaded.hidden = true;
+    els.drop.classList.remove('has-file');
+    $('drop-empty').innerHTML = '<strong>Drop your .docx here</strong><span>or <u>choose a file</u></span>';
     els.review.hidden = true; els.setup.hidden = true; els.results.hidden = true;
     els.file.value = '';
 }
