@@ -74,6 +74,15 @@ const MODES = {
             { id: 'supplementary', label: 'Supplementary material', sections: ['supplementary'], desc: 'Appendices and supporting information' },
         ],
     },
+    titlepage: {
+        name: 'Title page + manuscript', short: '3 files',
+        desc: 'A separate title page, the manuscript without author details, and the supplement. Not blinded.',
+        files: [
+            { id: 'title_page', label: 'Title page', sections: ['title', 'authors', 'affiliations', 'ack', 'other'], desc: 'Title, authors, affiliations, acknowledgements' },
+            { id: 'manuscript', label: 'Manuscript', sections: ['title', 'highlights', 'abstract', 'keywords', 'intro', 'methods', 'results', 'discussion', 'conclusions', 'funding', 'auth_contrib', 'conflict', 'data_avail', 'references', 'tables', 'fig_captions'], desc: 'Everything except author details and acknowledgements' },
+            { id: 'supplementary', label: 'Supplementary material', sections: ['supplementary'], desc: 'Appendices and supporting information' },
+        ],
+    },
     standard: {
         name: 'Main + supplement', short: '2 files',
         desc: 'The full manuscript with author details, and the supplementary material as its own file.',
@@ -90,9 +99,168 @@ const MODES = {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Journal presets (checked against each journal's author guidelines, December 2026)
+// null = the guidelines don't ask for it, so the preset uses the neutral default (off / keep in the text)
+// ─────────────────────────────────────────────────────────────────────────────
+const CHECKED = 'December 2026';
+const JOURNALS = {
+    bioinv: {
+        name: 'Biological Invasions', url: 'https://link.springer.com/journal/10530/submission-guidelines',
+        mode: 'titlepage', ln: null, ds: null, figures: 'keep', tables: null,
+        limits: { words: { soft: 8000, keys: MAIN_TEXT, label: 'Main text (a guide: “the average original paper contains approximately 8,000 words”)' }, abstract: [150, 250], keywords: [4, 6] },
+        notes: ['A separate title page is required, with the acknowledgements on it.', 'Figures go within the body of the text.'],
+    },
+    ddi: {
+        name: 'Diversity and Distributions', url: 'https://onlinelibrary.wiley.com/page/journal/14724642/homepage/forauthors.html',
+        mode: 'blind', ln: null, ds: null, figures: 'end', tables: 'end',
+        limits: { words: { max: 6000, keys: [...MAIN_TEXT, 'ack'], label: 'Introduction to end of Acknowledgements' }, abstract: [null, 300], keywords: [6, 10] },
+        notes: ['Abstract structured as Aim, Location, Methods, Results, Main conclusions.', 'The anonymised file needs a running title under 40 characters.', 'The identifying title page also needs a biosketch of 30–100 words.'],
+    },
+    gcb: {
+        name: 'Global Change Biology', url: 'https://onlinelibrary.wiley.com/page/journal/13652486/homepage/forauthors.html',
+        mode: 'standard', ln: true, ds: true, figures: null, tables: null,
+        limits: { words: { max: 8000, keys: [...MAIN_TEXT, 'ack'], label: 'Main body including Acknowledgements' }, abstract: [null, 300], keywords: [6, 10] },
+        notes: ['Title page needs a running title under 45 characters and the corresponding author’s phone and e-mail.', 'The guidelines page doesn’t say whether review is blinded.'],
+    },
+    ecography: {
+        name: 'Ecography', url: 'https://www.ecography.org/authors/author-guidelines',
+        mode: 'blind', ln: true, ds: true, figures: 'keep', tables: 'end',
+        limits: { words: { max: 5000, keys: ['intro', 'methods', 'results', 'discussion', 'conclusions'], label: 'Introduction through Discussion' }, abstract: [null, 300], figtab: 6 },
+        notes: ['Title page goes in a separate file; the manuscript must contain no author information.', 'Captions go in the manuscript; tables on separate pages.'],
+    },
+    neobiota: {
+        name: 'NeoBiota', url: 'https://neobiota.pensoft.net/about#Author-Guidelines',
+        mode: 'standard', ln: true, ds: true, figures: 'captions', tables: null, figFiles: true,
+        limits: { keywords: [null, 8] },
+        notes: ['Single-blind review.', 'Figure legends go immediately after the References; figure titles up to 15 words, legends up to 300.'],
+    },
+    hydrobiologia: {
+        name: 'Hydrobiologia', url: 'https://www.springer.com/10750/submission-guidelines',
+        mode: 'standard', ln: null, ds: null, figures: null, tables: null,
+        limits: { abstract: [150, 200], keywords: [4, 6] },
+        notes: ['Abstracts longer than 200 words cannot be uploaded.'],
+    },
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Counting (for the journal checks)
+// ─────────────────────────────────────────────────────────────────────────────
+const FIGCAP = /^(?:fig(?:ure)?s?\.?\s*\d+[a-z]?)(?:[.:|\s–—-]|$)/i;
+const TABCAP = /^table\s*\d+[a-z]?(?:[.:|\s–—-]|$)/i;
+const isCaption = e => e.kind === 'p' && (FIGCAP.test(e.text) || TABCAP.test(e.text)) && e.text.length < 1500;
+
+function counts() {
+    const nonSupp = st.elems.filter(e => e.key !== 'supplementary');
+    const body = keys => nonSupp.filter(e => keys.includes(e.key) && !e.isHeader && e.kind === 'p' && !isCaption(e)).reduce((a, e) => a + e.words, 0);
+    const abs = st.elems.filter(e => e.key === 'abstract');
+    const absWords = Math.max(0, abs.reduce((a, e) => a + e.words, 0) - (abs.length ? 1 : 0));
+    const kwText = st.elems.filter(e => e.key === 'keywords').map(e => e.text).join('; ').replace(/^\s*key[\s-]?words?\s*[:.—–-]?\s*/i, '');
+    const keywords = kwText ? kwText.split(/\s*[;,·•|]\s*/).map(x => x.trim()).filter(x => x && !/^key[\s-]?words?$/i.test(x)).length : 0;
+    const tables = nonSupp.filter(e => e.kind === 'tbl').length;
+    const figures = nonSupp.filter(e => e.images && e.words < 25).length;
+    return { body, absWords, hasAbstract: abs.length > 0, keywords, tables, figures, references: nonSupp.filter(e => e.key === 'references' && !e.isHeader && e.text.length > 20).length };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Moving figures and tables out of the text
+// ─────────────────────────────────────────────────────────────────────────────
+const BACK = ['references', 'tables', 'fig_captions'];
+
+function makeHeading(text) {
+    const tpl = st.elems.find(e => e.isHeader && e.key === 'references' && e.kind === 'p')
+        || st.elems.find(e => e.isHeader && e.heading && e.kind === 'p' && !['title', 'abstract', 'keywords'].includes(e.key))
+        || st.elems.find(e => e.isHeader && e.kind === 'p');
+    let p;
+    if (tpl) {
+        p = tpl.el.cloneNode(true);
+        const doc = p.ownerDocument;
+        const firstRun = p.getElementsByTagNameNS(W, 'r')[0];
+        const rPr = firstRun && firstRun.getElementsByTagNameNS(W, 'rPr')[0];
+        for (const c of [...p.childNodes]) if (!(c.nodeType === 1 && c.localName === 'pPr')) p.removeChild(c);
+        const r = doc.createElementNS(W, 'w:r');
+        if (rPr) r.appendChild(rPr.cloneNode(true));
+        const t = doc.createElementNS(W, 'w:t'); t.textContent = text; r.appendChild(t);
+        p.appendChild(r);
+    } else {
+        const doc = st.elems[0].el.ownerDocument;
+        p = doc.createElementNS(W, 'w:p');
+        const r = doc.createElementNS(W, 'w:r'), rPr = doc.createElementNS(W, 'w:rPr');
+        rPr.appendChild(doc.createElementNS(W, 'w:b')); r.appendChild(rPr);
+        const t = doc.createElementNS(W, 'w:t'); t.textContent = text; r.appendChild(t); p.appendChild(r);
+    }
+    return { el: p, kind: 'p', text, words: 0, key: 'other', isHeader: true, images: 0, synthetic: true };
+}
+
+function withoutImages(e) {
+    const el = e.el.cloneNode(true);
+    for (const tag of ['drawing', 'pict', 'object']) for (const n of [...el.getElementsByTagNameNS(W, tag)]) n.remove();
+    for (const n of [...el.getElementsByTagNameNS('http://schemas.openxmlformats.org/markup-compatibility/2006', 'AlternateContent')]) n.remove();
+    return { ...e, el, images: 0 };
+}
+
+/** Rearrange a manuscript's elements. Returns { elems, tablesFile } */
+function arrange(elems, figMode, tabMode) {
+    if ((figMode === 'keep' || !figMode) && (tabMode === 'keep' || !tabMode)) return { elems, tablesFile: null };
+    const list = [...elems];
+    const taken = new Set();
+    const capNear = (i, re) => {
+        for (const j of [i + 1, i - 1, i + 2]) {
+            const e = list[j];
+            if (e && !taken.has(j) && e.kind === 'p' && re.test(e.text) && !BACK.includes(e.key)) return j;
+        }
+        return -1;
+    };
+    const figs = [], tabs = [];
+    list.forEach((e, i) => {
+        if (BACK.includes(e.key) || e.key === 'supplementary') return;
+        if (figMode && figMode !== 'keep' && e.kind === 'p' && e.images && e.words < 25) {
+            const c = capNear(i, FIGCAP); taken.add(i); if (c >= 0) taken.add(c);
+            figs.push({ fig: e, cap: c >= 0 ? list[c] : null });
+        }
+        if (tabMode && tabMode !== 'keep' && e.kind === 'tbl') {
+            let c = -1;
+            for (const j of [i - 1, i + 1]) { const x = list[j]; if (x && !taken.has(j) && x.kind === 'p' && TABCAP.test(x.text)) { c = j; break; } }
+            taken.add(i); if (c >= 0) taken.add(c);
+            tabs.push(c >= 0 && c < i ? [list[c], e] : c >= 0 ? [e, list[c]] : [e]);
+        }
+    });
+    let rest = list.filter((_, i) => !taken.has(i));
+    const lastIdx = keys => { let k = -1; rest.forEach((e, i) => { if (keys.includes(e.key)) k = i; }); return k; };
+
+    let tablesFile = null;
+    if (tabs.length) {
+        const block = tabs.flat();
+        if (tabMode === 'separate') {
+            const existing = rest.filter(e => e.key === 'tables');
+            rest = rest.filter(e => e.key !== 'tables');
+            tablesFile = existing.length ? [...existing, ...block] : [makeHeading('Tables'), ...block];
+        } else {
+            const at = lastIdx(['tables']);
+            if (at >= 0) rest.splice(at + 1, 0, ...block);
+            else { const r = lastIdx(['references']); rest.splice(r >= 0 ? r + 1 : rest.length, 0, makeHeading('Tables'), ...block); }
+        }
+    }
+    if (figs.length) {
+        const block = figMode === 'captions'
+            ? figs.filter(f => f.cap).map(f => f.cap)
+            : figs.flatMap(f => f.cap ? [f.fig, f.cap] : [f.fig]);
+        const at = lastIdx(['fig_captions']);
+        if (at >= 0) rest.splice(at + 1, 0, ...block);
+        else if (block.length) {
+            const after = lastIdx(['tables', 'references']);
+            const pos = after >= 0 ? after + 1 : rest.length;
+            // keep moved tables (with their new heading) before the figures
+            let p = pos; while (p < rest.length && (rest[p].kind === 'tbl' || TABCAP.test(rest[p].text || '') || (rest[p].synthetic && rest[p].text === 'Tables'))) p++;
+            rest.splice(p, 0, makeHeading(figMode === 'captions' ? 'Figure captions' : 'Figures'), ...block);
+        }
+    }
+    return { elems: rest, tablesFile };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // State
 // ─────────────────────────────────────────────────────────────────────────────
-const st = { zip: null, base: '', docXml: '', elems: [], segs: [], mode: 'blind', outputs: [] };
+const st = { zip: null, base: '', docXml: '', elems: [], segs: [], mode: 'blind', journal: '', outputs: [] };
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Reading
@@ -463,10 +631,11 @@ const els = {
     review: $('review'), stats: $('stats'), outline: $('outline'), outlineNote: $('outline-note'),
     setup: $('setup'), modes: $('modes'), plan: $('plan'), blindCard: $('blind-card'),
     optLn: $('opt-ln'), optDs: $('opt-ds'), optFig: $('opt-fig'), optNote: $('opt-note'), noteRow: $('note-row'),
+    figPlace: $('fig-place'), tabPlace: $('tab-place'), journal: $('journal'), journalCard: $('journal-card'),
     generate: $('generate'), results: $('results'), files: $('out-files'), zipBtn: $('zip-btn'), toast: $('toast'),
 };
 
-const fileClass = id => id === 'title_page' ? 'title_page' : id === 'supplementary' ? 'supplementary' : 'ms';
+const fileClass = id => id === 'title_page' ? 'title_page' : (id === 'supplementary' || id === 'tables') ? 'supplementary' : 'ms';
 const fileShort = f => f.id === 'title_page' ? 'Title page' : f.id === 'supplementary' ? 'Supplement' : f.blind ? 'Blinded' : 'Manuscript';
 
 function filesFor(mode) {
@@ -474,14 +643,60 @@ function filesFor(mode) {
 }
 
 function renderStats() {
-    const w = k => st.elems.filter(e => e.key === k).reduce((a, e) => a + (e.isHeader && !['abstract', 'keywords'].includes(k) ? 0 : e.words), 0);
-    const abstractWords = Math.max(0, w('abstract') - 1);
-    const mainWords = MAIN_TEXT.reduce((a, k) => a + w(k), 0);
-    const refs = st.elems.filter(e => e.key === 'references' && !e.isHeader && e.text.length > 20).length;
-    const tables = st.elems.filter(e => e.kind === 'tbl' && e.key !== 'supplementary').length;
-    const images = st.elems.filter(e => e.key !== 'supplementary').reduce((a, e) => a + e.images, 0);
+    const c = counts();
     const box = (v, l, hint = '') => `<div class="stat"${hint ? ` title="${esc(hint)}"` : ''}><b>${v.toLocaleString()}</b><span>${l}</span></div>`;
-    els.stats.innerHTML = box(mainWords, 'words in main text', 'Introduction to Conclusions, without headings') + box(abstractWords, 'words in abstract') + box(refs, 'references') + box(tables, 'tables') + box(images, 'images');
+    els.stats.innerHTML = box(c.body(MAIN_TEXT), 'words in main text', 'Introduction to Conclusions, without headings, captions or tables')
+        + box(c.absWords, 'words in abstract') + box(c.keywords, 'keywords') + box(c.references, 'references') + box(c.tables + c.figures, 'figures and tables');
+}
+
+function renderJournal() {
+    const j = JOURNALS[st.journal];
+    if (!j) { els.journalCard.hidden = true; return; }
+    const c = counts();
+    const rows = [];
+    // status: 'ok' | 'na' (guide only / not stated) | text of the problem
+    const row = (status, label, value, limit) => rows.push(`<li class="${status === 'ok' ? 'ok' : status === 'na' ? 'na' : 'bad'}"><span class="jl">${label}${status !== 'ok' && status !== 'na' ? `<em>${status}</em>` : ''}</span><span class="jv">${value}</span><span class="jlim">${limit}</span></li>`);
+    const range = (n, mn, mx, few, many) => n < (mn ?? -Infinity) ? few : n > (mx ?? Infinity) ? many : 'ok';
+    const L = j.limits;
+    if (L.words) {
+        const n = c.body(L.words.keys);
+        if (L.words.max) row(range(n, null, L.words.max, '', `${(n - L.words.max).toLocaleString()} over`), 'Main text words', n.toLocaleString(), `max ${L.words.max.toLocaleString()}`);
+        else row(n > L.words.soft ? 'na' : 'ok', 'Main text words', n.toLocaleString(), `about ${L.words.soft.toLocaleString()}, a guide`);
+    }
+    if (L.abstract) {
+        const [mn, mx] = L.abstract;
+        row(c.hasAbstract ? range(c.absWords, mn, mx, `${mn - c.absWords} too few`, `${c.absWords - mx} over`) : 'not found', 'Abstract words', c.hasAbstract ? c.absWords : '–', mn != null ? `${mn}–${mx}` : `max ${mx}`);
+    }
+    if (L.keywords) {
+        const [mn, mx] = L.keywords;
+        row(c.keywords ? range(c.keywords, mn, mx, 'too few', 'too many') : 'not found', 'Keywords', c.keywords || '–', mn != null ? `${mn}–${mx}` : `up to ${mx}`);
+    }
+    if (L.figtab) { const n = c.tables + c.figures; row(range(n, null, L.figtab, '', `${n - L.figtab} over`), 'Figures and tables', n, `max ${L.figtab} combined`); }
+    const bad = rows.filter(r => r.startsWith('<li class="bad"')).length;
+    els.journalCard.hidden = false;
+    els.journalCard.className = 'journal-card' + (bad ? ' has-bad' : '');
+    els.journalCard.innerHTML = `
+        <div class="jc-head"><h3>${esc(j.name)}</h3><a href="${j.url}" target="_blank" rel="noopener">Author guidelines</a></div>
+        <p class="jc-sum">${bad ? `${bad} thing${bad > 1 ? 's' : ''} outside the journal’s limits.` : 'Within the limits the guidelines state.'} Settings below were set for this journal; you can still change them.</p>
+        <ul class="jc-rows">${rows.join('')}</ul>
+        ${j.notes.length ? `<ul class="jc-notes">${j.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+        <p class="jc-src">From the journal’s author guidelines, checked ${CHECKED}. Guidelines change, so check the link before submitting.</p>`;
+}
+
+function applyJournal(key) {
+    st.journal = key;
+    const j = JOURNALS[key];
+    if (j) {
+        st.mode = j.mode;
+        // What the guidelines don't ask for goes back to the neutral default
+        els.optLn.checked = !!j.ln;
+        els.optDs.checked = !!j.ds;
+        els.figPlace.value = j.figures || 'keep';
+        els.tabPlace.value = j.tables || 'keep';
+        els.optFig.checked = !!j.figFiles;
+    }
+    renderModes(); renderPlan(); renderJournal();
+    els.results.hidden = true;
 }
 
 function renderOutline() {
@@ -524,6 +739,12 @@ function renderModes() {
 function miniLines(f) {
     const keys = [...new Set(f.elems.map(e => e.key))];
     let html = keys.slice(0, 9).map(k => `<li>${LABEL[k]}</li>`).join('') + (keys.length > 9 ? `<li>and ${keys.length - 9} more</li>` : '');
+    if (fileClass(f.id) === 'ms') {
+        if (els.figPlace.value === 'end') html += '<li class="moved">Figures moved to the end</li>';
+        if (els.figPlace.value === 'captions') html += '<li class="moved">Figures removed, captions at the end</li>';
+        if (els.tabPlace.value === 'end') html += '<li class="moved">Tables moved to the end</li>';
+        if (els.tabPlace.value === 'separate') html += '<li class="moved">Tables in their own file</li>';
+    }
     if (f.blind) html += '<li class="gone">names</li><li class="gone">affiliations</li>';
     return html;
 }
@@ -539,7 +760,7 @@ function renderPlan() {
             ${empty ? '' : `<ul class="mini-lines">${miniLines(f)}</ul>`}
             <div class="mini-foot"><span>${empty ? '' : `${words.toLocaleString()} words`}</span></div>
         </li>`;
-    }).join('') + (els.optFig.checked ? `<li class="mini fig"><div class="mini-name">figures/</div><div class="mini-desc">Each image in the manuscript as its own file, numbered in order of appearance.</div><ul class="mini-lines"><li>Figure_1</li><li>Figure_2</li><li>…</li></ul><div class="mini-foot"><span>Supplement images are left out</span></div></li>` : '');
+    }).join('') + (els.tabPlace.value === 'separate' && st.elems.some(e => e.kind === 'tbl' && e.key !== 'supplementary') ? `<li class="mini supplementary"><div class="mini-name">${esc(st.base)}_tables.docx</div><div class="mini-desc">Every table from the main text, with its caption.</div><ul class="mini-lines"><li>Tables</li></ul><div class="mini-foot"><span>${st.elems.filter(e => e.kind === 'tbl' && e.key !== 'supplementary').length} tables</span></div></li>` : '') + (els.optFig.checked ? `<li class="mini fig"><div class="mini-name">figures/</div><div class="mini-desc">Each image in the manuscript as its own file, numbered in order of appearance.</div><ul class="mini-lines"><li>Figure_1</li><li>Figure_2</li><li>…</li></ul><div class="mini-foot"><span>Supplement images are left out</span></div></li>` : '');
     renderBlinding();
 }
 
@@ -579,15 +800,26 @@ async function generate() {
     els.generate.innerHTML = '<span class="spin"></span>Building files…';
     st.outputs = [];
     try {
+        let tablesFile = null;
         for (const f of filesFor(st.mode)) {
             if (!f.elems.length) continue;
-            const blob = await buildDocx(f.elems, {
+            let elems = f.elems;
+            if (fileClass(f.id) === 'ms') {
+                const a = arrange(elems, els.figPlace.value, els.tabPlace.value);
+                elems = a.elems;
+                if (a.tablesFile) tablesFile = a.tablesFile;
+            }
+            const blob = await buildDocx(elems, {
                 blind: !!f.blind,
                 lineNumbers: els.optLn.checked && f.id !== 'title_page',
                 doubleSpace: els.optDs.checked && f.id !== 'title_page',
                 note: f.blind && els.optNote.checked ? 'This manuscript has been anonymised for double-blind peer review.' : '',
             });
             st.outputs.push({ id: f.id, name: `${st.base}_${f.id}.docx`, blob, label: f.label, blind: !!f.blind });
+        }
+        if (tablesFile) {
+            const blob = await buildDocx(tablesFile, { blind: st.mode === 'blind', lineNumbers: els.optLn.checked, doubleSpace: false });
+            st.outputs.push({ id: 'tables', name: `${st.base}_tables.docx`, blob, label: 'Tables' });
         }
         if (els.optFig.checked) {
             const main = st.elems.filter(e => e.key !== 'supplementary');
@@ -662,7 +894,7 @@ async function handleFile(file) {
         els.drop.classList.add('has-file');
         $('drop-empty').innerHTML = '<strong>Ready to split</strong><span>Drop another file to replace it</span>';
         els.review.hidden = false; els.setup.hidden = false; els.results.hidden = true;
-        renderStats(); renderOutline(); renderModes(); renderPlan();
+        renderStats(); renderOutline(); renderModes(); renderPlan(); renderJournal();
         els.generate.textContent = 'Build files';
         els.review.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (e) {
@@ -693,7 +925,7 @@ els.outline.addEventListener('change', e => {
     const s = e.target.closest('[data-seg]');
     if (!s) return;
     reassign(+s.dataset.seg, s.value);
-    renderStats(); renderOutline(); renderPlan();
+    renderStats(); renderOutline(); renderPlan(); renderJournal();
 });
 els.modes.addEventListener('click', e => {
     const b = e.target.closest('[data-mode]');
@@ -702,11 +934,12 @@ els.modes.addEventListener('click', e => {
     renderModes(); renderPlan();
     els.results.hidden = true;
 });
-[els.optLn, els.optDs, els.optFig, els.optNote].forEach(o => o.addEventListener('change', () => { renderPlan(); els.results.hidden = true; }));
+[els.optLn, els.optDs, els.optFig, els.optNote, els.figPlace, els.tabPlace].forEach(o => o.addEventListener('change', () => { renderPlan(); els.results.hidden = true; }));
+els.journal.addEventListener('change', () => applyJournal(els.journal.value));
 els.generate.addEventListener('click', generate);
 els.files.addEventListener('click', e => { const b = e.target.closest('[data-dl]'); if (b) { const o = st.outputs[+b.dataset.dl]; save(o.name, o.blob); } });
 els.zipBtn.addEventListener('click', saveZip);
 
 // expose for tests
-window.__splitter = { st, buildDocx, filesFor, blindingReport };
+window.__splitter = { st, buildDocx, filesFor, blindingReport, arrange, counts };
 })();

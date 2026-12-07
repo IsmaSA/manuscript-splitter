@@ -72,12 +72,38 @@
     </section>
 
     <section class="sheet step" id="setup" hidden>
-        <div class="step-head"><span class="num">2</span><div><h2>Choose the files</h2><p>Pick the kind of submission, then any formatting the journal requires.</p></div></div>
+        <div class="step-head"><span class="num">2</span><div><h2>Choose the files</h2><p>Pick your journal to set everything at once, or choose the submission type and formatting yourself.</p></div></div>
+        <div class="journal-row">
+            <label for="journal">Journal</label>
+            <select id="journal">
+                <option value="">No preset, I’ll choose</option>
+                <option value="bioinv">Biological Invasions</option>
+                <option value="ddi">Diversity and Distributions</option>
+                <option value="ecography">Ecography</option>
+                <option value="gcb">Global Change Biology</option>
+                <option value="hydrobiologia">Hydrobiologia</option>
+                <option value="neobiota">NeoBiota</option>
+            </select>
+        </div>
+        <div id="journal-card" class="journal-card" hidden></div>
+
         <div id="modes" class="modes" role="radiogroup" aria-label="Type of submission"></div>
 
         <div class="options">
             <label class="check"><input type="checkbox" id="opt-ln"><span><b>Line numbers</b>Continuous, for reviewers</span></label>
             <label class="check"><input type="checkbox" id="opt-ds"><span><b>Double spacing</b>All text outside tables</span></label>
+            <label class="place"><span><b>Figures</b>Where the images go</span>
+                <select id="fig-place">
+                    <option value="keep">Keep in the text</option>
+                    <option value="end">Move to the end</option>
+                    <option value="captions">Remove; captions at the end</option>
+                </select></label>
+            <label class="place"><span><b>Tables</b>Where the tables go</span>
+                <select id="tab-place">
+                    <option value="keep">Keep in the text</option>
+                    <option value="end">Move to the end</option>
+                    <option value="separate">In a separate file</option>
+                </select></label>
             <label class="check"><input type="checkbox" id="opt-fig"><span><b>Figures as separate files</b>Figure_1, Figure_2, in the ZIP</span></label>
             <label class="check" id="note-row"><input type="checkbox" id="opt-note"><span><b>Blinding note</b>One line at the top of the blinded file</span></label>
         </div>
