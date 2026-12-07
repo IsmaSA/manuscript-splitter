@@ -1,0 +1,691 @@
+/**
+ * Manuscript Splitter: prepares journal submission files from one .docx, entirely in the browser.
+ * Depends on vendor/jszip.min.js. No file is uploaded anywhere.
+ */
+(() => {
+'use strict';
+
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Sections
+// ─────────────────────────────────────────────────────────────────────────────
+const SECTIONS = [
+    { key: 'title', label: 'Title', group: 'front' },
+    { key: 'authors', label: 'Authors', group: 'front' },
+    { key: 'affiliations', label: 'Affiliations & contact', group: 'front' },
+    { key: 'highlights', label: 'Highlights', group: 'front' },
+    { key: 'abstract', label: 'Abstract', group: 'main' },
+    { key: 'keywords', label: 'Keywords', group: 'main' },
+    { key: 'intro', label: 'Introduction', group: 'main' },
+    { key: 'methods', label: 'Methods', group: 'main' },
+    { key: 'results', label: 'Results', group: 'main' },
+    { key: 'discussion', label: 'Discussion', group: 'main' },
+    { key: 'conclusions', label: 'Conclusions', group: 'main' },
+    { key: 'ack', label: 'Acknowledgements', group: 'statements' },
+    { key: 'funding', label: 'Funding', group: 'statements' },
+    { key: 'auth_contrib', label: 'Author contributions', group: 'statements' },
+    { key: 'conflict', label: 'Competing interests', group: 'statements' },
+    { key: 'data_avail', label: 'Data availability', group: 'statements' },
+    { key: 'references', label: 'References', group: 'back' },
+    { key: 'tables', label: 'Tables', group: 'back' },
+    { key: 'fig_captions', label: 'Figure captions', group: 'back' },
+    { key: 'supplementary', label: 'Supplementary material', group: 'supp' },
+    { key: 'other', label: 'Other', group: 'front' },
+];
+const LABEL = Object.fromEntries(SECTIONS.map(s => [s.key, s.label]));
+const MAIN_TEXT = ['intro', 'methods', 'results', 'discussion', 'conclusions'];
+
+const NUM = String.raw`^(?:\d+(?:\.\d+)*\.?\s*|[IVX]+\.\s*)?`;
+const H = (body, inline = false) => new RegExp(NUM + body + (inline ? String.raw`(?:\s*[:.—–-]\s*\S.*)?$` : String.raw`\s*:?\s*$`), 'i');
+const PATTERNS = [
+    { key: 'highlights', re: H(String.raw`(?:highlights|graphical\s+abstract|key\s+points)`) },
+    { key: 'abstract', re: H(String.raw`(?:abstract|summary)`, true), inline: true },
+    { key: 'keywords', re: H(String.raw`key[\s-]?words?`, true), inline: true },
+    { key: 'intro', re: H(String.raw`(?:introduction|background)`) },
+    { key: 'methods', re: H(String.raw`(?:materials?\s*(?:and|&)\s*methods?|methods?|methodology|study\s+area\s+and\s+methods|experimental(?:\s+design)?)`) },
+    { key: 'discussion', re: H(String.raw`(?:results?\s*(?:and|&)\s*discussion|discussion)`) },
+    { key: 'results', re: H(String.raw`results?`) },
+    { key: 'conclusions', re: H(String.raw`(?:conclusions?|concluding\s+remarks?|implications)`) },
+    { key: 'data_avail', re: H(String.raw`(?:data\s+(?:and\s+code\s+)?availability(?:\s+statement)?|data\s+accessibility(?:\s+statement)?|open\s+research)`, true), inline: true },
+    { key: 'conflict', re: H(String.raw`(?:conflicts?\s+of\s+interests?|competing\s+interests?|declaration\s+of\s+(?:competing\s+)?interests?|disclosure)`, true), inline: true },
+    { key: 'auth_contrib', re: H(String.raw`(?:author(?:s['’]?)?\s+contributions?|credit\s+author(?:ship)?\s+(?:contribution\s+)?statement|contributions)`, true), inline: true },
+    { key: 'funding', re: H(String.raw`(?:funding(?:\s+(?:information|statement|sources?))?|financial\s+support)`, true), inline: true },
+    { key: 'ack', re: H(String.raw`acknowledge?ments?`, true), inline: true },
+    { key: 'references', re: H(String.raw`(?:references?(?:\s+cited)?|literature\s+cited|bibliography|cited\s+literature)`) },
+    { key: 'tables', re: H(String.raw`(?:tables|list\s+of\s+tables)`) },
+    { key: 'fig_captions', re: H(String.raw`(?:figures?(?:\s+(?:captions?|legends?))?|figure\s+captions?|list\s+of\s+figures|captions?)`) },
+    { key: 'supplementary', re: new RegExp(NUM + String.raw`(?:supplementary|supporting\s+information|appendi(?:x|ces)|online\s+supplement|electronic\s+supplementary)`, 'i') },
+];
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Output presets
+// ─────────────────────────────────────────────────────────────────────────────
+const ALL_BUT_SUPP = SECTIONS.map(s => s.key).filter(k => k !== 'supplementary');
+const MODES = {
+    blind: {
+        name: 'Double-blind review', short: '3 files',
+        desc: 'Title page with everything that identifies you, a blinded manuscript, and the supplement.',
+        files: [
+            { id: 'title_page', label: 'Title page', sections: ['title', 'authors', 'affiliations', 'ack', 'funding', 'auth_contrib', 'other'], desc: 'Title, authors, affiliations, acknowledgements, funding, author contributions' },
+            { id: 'blinded_manuscript', label: 'Blinded manuscript', sections: ['title', 'highlights', 'abstract', 'keywords', 'intro', 'methods', 'results', 'discussion', 'conclusions', 'conflict', 'data_avail', 'references', 'tables', 'fig_captions'], blind: true, desc: 'No names, affiliations or hidden author data' },
+            { id: 'supplementary', label: 'Supplementary material', sections: ['supplementary'], desc: 'Appendices and supporting information' },
+        ],
+    },
+    standard: {
+        name: 'Main + supplement', short: '2 files',
+        desc: 'The full manuscript with author details, and the supplementary material as its own file.',
+        files: [
+            { id: 'manuscript', label: 'Manuscript', sections: ALL_BUT_SUPP, desc: 'Everything except the supplement' },
+            { id: 'supplementary', label: 'Supplementary material', sections: ['supplementary'], desc: 'Appendices and supporting information' },
+        ],
+    },
+    full: {
+        name: 'Single file', short: '1 file',
+        desc: 'Everything in one document, with the formatting options below applied.',
+        files: [{ id: 'manuscript', label: 'Complete manuscript', sections: 'all', desc: 'All sections' }],
+    },
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// State
+// ─────────────────────────────────────────────────────────────────────────────
+const st = { zip: null, base: '', docXml: '', elems: [], segs: [], mode: 'blind', outputs: [] };
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Reading
+// ─────────────────────────────────────────────────────────────────────────────
+function textOf(el) {
+    let out = '';
+    (function walk(n) {
+        for (const c of n.childNodes) {
+            if (c.nodeType !== 1) continue;
+            if (c.localName === 'Fallback' || c.localName === 'delText' || c.localName === 'instrText') continue;
+            if (c.namespaceURI === W && c.localName === 't') { out += c.textContent; continue; }
+            if (c.namespaceURI === W && (c.localName === 'tab' || c.localName === 'br')) { out += ' '; continue; }
+            walk(c);
+        }
+    })(el);
+    return out.replace(/\s+/g, ' ').trim();
+}
+
+function styleOf(el) {
+    if (el.localName !== 'p') return '';
+    const ps = el.getElementsByTagNameNS(W, 'pStyle')[0];
+    return ps ? (ps.getAttributeNS(W, 'val') || ps.getAttribute('w:val') || '') : '';
+}
+
+function isBold(el) {
+    const runs = [...el.getElementsByTagNameNS(W, 'r')].filter(r => textOf(r));
+    if (!runs.length) return false;
+    return runs.every(r => { const p = r.getElementsByTagNameNS(W, 'rPr')[0]; return p && p.getElementsByTagNameNS(W, 'b').length; });
+}
+
+const wordCount = t => (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’\-]*/gu) || []).length;
+
+async function readDocx(file) {
+    st.zip = await JSZip.loadAsync(await file.arrayBuffer());
+    const main = st.zip.file('word/document.xml');
+    if (!main) throw new Error('This does not look like a Word document.');
+    st.docXml = await main.async('string');
+    const doc = new DOMParser().parseFromString(st.docXml, 'application/xml');
+    const body = doc.getElementsByTagNameNS(W, 'body')[0];
+    if (!body) throw new Error('Could not find the document body.');
+    st.elems = [];
+    st.sectPr = null;
+    for (const el of body.childNodes) {
+        if (el.nodeType !== 1) continue;
+        if (el.localName === 'sectPr') { st.sectPr = el; continue; }
+        const text = textOf(el);
+        const style = styleOf(el).toLowerCase();
+        st.elems.push({
+            el, kind: el.localName, text, words: wordCount(text),
+            heading: /heading|title|kop|titre|überschrift|titulo|título/.test(style),
+            bold: el.localName === 'p' && isBold(el),
+            images: el.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/main', 'blip').length
+                + el.getElementsByTagNameNS('urn:schemas-microsoft-com:vml', 'imagedata').length,
+            key: 'other', isHeader: false, seg: 0,
+        });
+    }
+    detect();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Detection
+// ─────────────────────────────────────────────────────────────────────────────
+function detect() {
+    const E = st.elems;
+    for (const e of E) {
+        if (e.kind !== 'p' || !e.text) continue;
+        const short = e.text.length <= 80;
+        for (const p of PATTERNS) {
+            if (!p.re.test(e.text)) continue;
+            const isHeadingLike = e.heading || e.bold || e.text.length <= 45;
+            if ((short && isHeadingLike) || (p.inline && e.text.length < 3000 && /^[^\s:]+(?:\s+[^\s:]+){0,4}\s*[:.—–]/.test(e.text))) {
+                e.key = p.key; e.isHeader = true;
+            }
+            break;
+        }
+    }
+    // Supplementary only from a real heading (a sentence starting "Supplementary Table S1 shows…" is not a heading)
+    for (const e of E) if (e.isHeader && e.key === 'supplementary' && !(e.heading || e.bold || e.text.length <= 60)) { e.isHeader = false; e.key = 'other'; }
+
+    // Propagate forward
+    let cur = 'other';
+    for (const e of E) { if (e.isHeader) cur = e.key; else e.key = cur; }
+
+    // An inline "Keywords: …" line is one paragraph; what follows belongs to the previous section only if no heading comes next
+    for (let i = 0; i < E.length; i++) {
+        if (E[i].isHeader && E[i].key === 'keywords' && E[i].text.length > 25) {
+            for (let j = i + 1; j < E.length && !E[j].isHeader; j++) if (E[j].key === 'keywords' && E[j].text) E[j].key = 'other';
+        }
+    }
+
+    // Tables anywhere in the main text stay where they are; captions "Figure 1." in the back matter become captions
+    let inBack = false;
+    for (const e of E) {
+        if (['references', 'tables', 'fig_captions'].includes(e.key)) inBack = true;
+        if (inBack && !e.isHeader && e.kind === 'p' && /^(?:fig(?:ure)?\.?\s*\d+|figure\s+[A-Z]?\d)/i.test(e.text) && e.key === 'references') e.key = 'fig_captions';
+        if (inBack && !e.isHeader && e.kind === 'tbl' && e.key === 'references') e.key = 'tables';
+    }
+    frontMatter();
+    segment();
+}
+
+function frontMatter() {
+    const E = st.elems;
+    const first = E.findIndex(e => e.isHeader && e.key !== 'other');
+    const end = first === -1 ? Math.min(E.length, 12) : first;
+    let phase = 'title', titleLines = 0;
+    for (let i = 0; i < end; i++) {
+        const e = E[i];
+        if (e.isHeader) continue;
+        const t = e.text;
+        if (!t) { e.key = phase; continue; }
+        if (/^(?:running\s+(?:head|title)|short\s+title|article\s+type|word\s+count)/i.test(t)) { e.key = 'other'; continue; }
+        if (phase === 'title') {
+            if (looksLikeAffiliation(t)) phase = 'affiliations';
+            else if (looksLikeAuthors(t)) phase = 'authors';
+            else if (++titleLines > 2) phase = 'authors';
+        } else if (phase === 'authors' && looksLikeAffiliation(t)) phase = 'affiliations';
+        e.key = phase;
+    }
+}
+
+const looksLikeAuthors = t => {
+    const commas = (t.match(/,|\band\b|&/g) || []).length;
+    const words = t.split(/\s+/).length;
+    return commas >= 1 && words >= 2 && words <= 60 && t.length < 500 && !/[.!?]$/.test(t.replace(/\d+$/, ''));
+};
+const looksLikeAffiliation = t =>
+    /universit|institut|department|departament|college|laborator|cent(?:er|re)|school|faculty|museum|csic|cnrs|@|e-?mail|orcid|correspond/i.test(t)
+    || /^\s*[\d¹²³⁴⁵⁶⁷⁸⁹*†‡§a-f]\s*[\s.)]/.test(t) && t.length < 300;
+
+function segment() {
+    let seg = -1, prevKey = null;
+    for (const e of st.elems) {
+        if (e.isHeader || e.key !== prevKey) seg++;
+        e.seg = seg;
+        prevKey = e.key;
+    }
+    buildSegs();
+}
+
+function buildSegs() {
+    const map = new Map();
+    for (const e of st.elems) {
+        if (!map.has(e.seg)) map.set(e.seg, { id: e.seg, key: e.key, elems: [] });
+        map.get(e.seg).elems.push(e);
+    }
+    st.segs = [...map.values()];
+    for (const s of st.segs) {
+        s.key = s.elems[0].key;
+        const h = s.elems.find(e => e.text);
+        s.heading = s.elems[0].isHeader ? s.elems[0].text : null;
+        s.snippet = h ? h.text : (s.elems.some(e => e.images) ? '[image]' : '[empty]');
+        s.words = s.elems.reduce((a, e) => a + e.words, 0);
+        s.tables = s.elems.filter(e => e.kind === 'tbl').length;
+        s.images = s.elems.reduce((a, e) => a + e.images, 0);
+    }
+}
+
+function reassign(segId, key) {
+    for (const e of st.elems) if (e.seg === segId) e.key = key;
+    buildSegs();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Blinding check
+// ─────────────────────────────────────────────────────────────────────────────
+function authorTokens() {
+    const front = st.elems.filter(e => e.key === 'authors' || e.key === 'affiliations');
+    const names = new Set(), emails = new Set();
+    for (const e of st.elems.filter(x => x.key === 'authors')) {
+        const clean = e.text.replace(/[\d¹²³⁴⁵⁶⁷⁸⁹⁰*†‡§¶#]+/g, ' ').replace(/\s+/g, ' ');
+        for (let part of clean.split(/,|;|\band\b|&/)) {
+            part = part.trim().replace(/\(.*?\)/g, '').trim();
+            const toks = part.split(/\s+/).filter(w => /^\p{Lu}[\p{L}'’\-]{2,}$/u.test(w));
+            if (toks.length) names.add(toks[toks.length - 1]);
+        }
+    }
+    for (const e of front) for (const m of e.text.match(/[\w.+-]+@[\w-]+\.[\w.-]+/g) || []) emails.add(m);
+    return { names: [...names].filter(n => n.length > 2), emails: [...emails] };
+}
+
+function blindingReport(elems) {
+    const { names, emails } = authorTokens();
+    const hits = [];
+    for (const n of [...names, ...emails]) {
+        const re = new RegExp(`(?<![\\p{L}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}])`, 'gu');
+        let count = 0, example = '';
+        for (const e of elems) {
+            const m = e.text.match(re);
+            if (m) {
+                count += m.length;
+                if (!example) {
+                    const i = e.text.search(re);
+                    example = (i > 40 ? '…' : '') + e.text.slice(Math.max(0, i - 40), i + n.length + 40) + (i + n.length + 40 < e.text.length ? '…' : '');
+                }
+            }
+        }
+        if (count) hits.push({ token: n, count, example });
+    }
+    return { names, emails, hits };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Building .docx files
+// ─────────────────────────────────────────────────────────────────────────────
+const SECTPR_AFTER_LN = ['pgNumType', 'cols', 'formProt', 'vAlign', 'noEndnote', 'titlePg', 'textDirection', 'bidi', 'rtlGutter', 'docGrid', 'printerSettings', 'sectPrChange'];
+const PPR_AFTER_SPACING = ['ind', 'contextualSpacing', 'mirrorIndents', 'suppressOverlap', 'jc', 'textDirection', 'textAlignment', 'textboxTightWrap', 'outlineLvl', 'divId', 'cnfStyle', 'rPr', 'sectPr', 'pPrChange'];
+const KEEP_REL_TYPES = ['styles', 'stylesWithEffects', 'settings', 'fontTable', 'theme', 'numbering', 'webSettings', 'footnotes', 'endnotes', 'customXml', 'glossaryDocument', 'comments', 'commentsExtended', 'commentsIds', 'commentsExtensible', 'people'];
+const IDENTIFYING_PARTS = /^word\/(?:comments(?:Extended|Ids|Extensible)?|people)\.xml$/;
+
+function insertBefore(parent, node, laterNames) {
+    for (const c of parent.childNodes) if (c.nodeType === 1 && laterNames.includes(c.localName)) { parent.insertBefore(node, c); return; }
+    parent.appendChild(node);
+}
+
+function addLineNumbers(doc) {
+    for (const sp of doc.getElementsByTagNameNS(W, 'sectPr')) {
+        for (const old of [...sp.getElementsByTagNameNS(W, 'lnNumType')]) old.remove();
+        const ln = doc.createElementNS(W, 'w:lnNumType');
+        ln.setAttributeNS(W, 'w:countBy', '1');
+        ln.setAttributeNS(W, 'w:restart', 'continuous');
+        insertBefore(sp, ln, SECTPR_AFTER_LN);
+    }
+}
+
+function doubleSpace(doc, body) {
+    for (const p of [...body.getElementsByTagNameNS(W, 'p')]) {
+        let a = p.parentNode, inTable = false;
+        while (a && a !== body) { if (a.localName === 'tbl') { inTable = true; break; } a = a.parentNode; }
+        if (inTable) continue;
+        let pPr = [...p.childNodes].find(c => c.nodeType === 1 && c.localName === 'pPr');
+        if (!pPr) { pPr = doc.createElementNS(W, 'w:pPr'); p.insertBefore(pPr, p.firstChild); }
+        let sp = [...pPr.childNodes].find(c => c.nodeType === 1 && c.localName === 'spacing');
+        if (!sp) { sp = doc.createElementNS(W, 'w:spacing'); insertBefore(pPr, sp, PPR_AFTER_SPACING); }
+        sp.setAttributeNS(W, 'w:line', '480');
+        sp.setAttributeNS(W, 'w:lineRule', 'auto');
+    }
+}
+
+function scrubAuthorsInXml(xml) {
+    // Tracked changes and comments carry w:author / w:initials attributes
+    return xml.replace(/\b(w:author|w:initials)="[^"]*"/g, (m, a) => `${a}="${a === 'w:author' ? 'Author' : 'A'}"`);
+}
+
+function stripComments(body) {
+    for (const tag of ['commentRangeStart', 'commentRangeEnd']) for (const n of [...body.getElementsByTagNameNS(W, tag)]) n.remove();
+    for (const ref of [...body.getElementsByTagNameNS(W, 'commentReference')]) {
+        const run = ref.parentNode;
+        if (run && run.localName === 'r' && [...run.childNodes].filter(c => c.nodeType === 1 && c.localName !== 'rPr').length === 1) run.remove();
+        else ref.remove();
+    }
+}
+
+function noteParagraph(doc, text) {
+    const p = doc.createElementNS(W, 'w:p');
+    const pPr = doc.createElementNS(W, 'w:pPr');
+    const jc = doc.createElementNS(W, 'w:jc'); jc.setAttributeNS(W, 'w:val', 'center'); pPr.appendChild(jc);
+    p.appendChild(pPr);
+    const r = doc.createElementNS(W, 'w:r');
+    const rPr = doc.createElementNS(W, 'w:rPr');
+    rPr.appendChild(doc.createElementNS(W, 'w:i'));
+    const col = doc.createElementNS(W, 'w:color'); col.setAttributeNS(W, 'w:val', '666666'); rPr.appendChild(col);
+    const t = doc.createElementNS(W, 'w:t'); t.textContent = text;
+    r.appendChild(rPr); r.appendChild(t); p.appendChild(r);
+    return p;
+}
+
+function collectRIds(node, set) {
+    if (node.nodeType !== 1) return;
+    for (const a of node.attributes) if (/^(?:id|embed|link|href|pict|dm|lo|qs|cs)$/.test(a.localName) && /^rId/.test(a.value)) set.add(a.value);
+    for (const c of node.childNodes) collectRIds(c, set);
+}
+
+async function buildDocx(elems, opt) {
+    const parser = new DOMParser(), ser = new XMLSerializer();
+    const doc = parser.parseFromString(st.docXml, 'application/xml');
+    const body = doc.getElementsByTagNameNS(W, 'body')[0];
+    while (body.firstChild) body.removeChild(body.firstChild);
+    if (opt.note) body.appendChild(noteParagraph(doc, opt.note));
+    for (const e of elems) body.appendChild(doc.importNode(e.el, true));
+    if (st.sectPr) body.appendChild(doc.importNode(st.sectPr, true));
+    if (opt.lineNumbers) addLineNumbers(doc);
+    if (opt.doubleSpace) doubleSpace(doc, body);
+    if (opt.blind) stripComments(body);
+
+    // Relationships actually used (body, including header/footer references in sectPr)
+    const used = new Set();
+    collectRIds(body, used);
+    const relsXml = await st.zip.file('word/_rels/document.xml.rels').async('string');
+    const relsDoc = parser.parseFromString(relsXml, 'application/xml');
+    const rels = [...relsDoc.getElementsByTagName('Relationship')];
+    const keep = rels.filter(r => {
+        const type = (r.getAttribute('Type') || '').split('/').pop();
+        if (opt.blind && /^(?:comments|commentsExtended|commentsIds|commentsExtensible|people)$/.test(type)) return false;
+        return used.has(r.getAttribute('Id')) || KEEP_REL_TYPES.includes(type);
+    });
+    const root = relsDoc.documentElement;
+    while (root.firstChild) root.removeChild(root.firstChild);
+    keep.forEach(r => root.appendChild(r));
+
+    // Media still needed: by kept document rels or by any other part (e.g. a logo in the header)
+    const needed = new Set(keep.filter(r => r.getAttribute('TargetMode') !== 'External').map(r => 'word/' + (r.getAttribute('Target') || '').replace(/^\/?word\//, '').replace(/^\.\//, '')));
+    const otherRels = Object.keys(st.zip.files).filter(p => p.endsWith('.rels') && p !== 'word/_rels/document.xml.rels');
+    for (const p of otherRels) {
+        const x = await st.zip.file(p).async('string');
+        for (const m of x.matchAll(/Target="([^"]+)"/g)) needed.add('word/' + m[1].replace(/^\.\.\//, '').replace(/^\/?word\//, ''));
+    }
+
+    let docXml = ser.serializeToString(doc);
+    if (opt.blind) docXml = scrubAuthorsInXml(docXml);
+
+    const out = new JSZip();
+    const jobs = [];
+    st.zip.forEach((path, entry) => {
+        if (entry.dir || path === 'word/document.xml' || path === 'word/_rels/document.xml.rels') return;
+        if (path.startsWith('word/media/') && !needed.has(path)) return;
+        if (opt.blind && IDENTIFYING_PARTS.test(path)) return;
+        if (opt.blind && /^word\/_rels\/(?:comments|people)/.test(path)) return;
+        jobs.push((async () => {
+            if (opt.blind && (path === 'docProps/core.xml' || path === 'docProps/app.xml' || /^word\/(?:footnotes|endnotes|header\d*|footer\d*)\.xml$/.test(path) || path === '[Content_Types].xml')) {
+                let x = await entry.async('string');
+                if (path === 'docProps/core.xml') x = x.replace(/<(dc:creator|cp:lastModifiedBy)>[^<]*<\/\1>/g, '<$1></$1>').replace(/<(dc:creator|cp:lastModifiedBy)\/>/g, '<$1></$1>');
+                else if (path === 'docProps/app.xml') x = x.replace(/<(Company|Manager)>[^<]*<\/\1>/g, '<$1></$1>');
+                else if (path === '[Content_Types].xml') x = x.replace(/<Override[^>]*PartName="\/word\/(?:comments(?:Extended|Ids|Extensible)?|people)\.xml"[^>]*\/>/g, '');
+                else x = scrubAuthorsInXml(x);
+                out.file(path, x);
+            } else out.file(path, await entry.async('uint8array'));
+        })());
+    });
+    await Promise.all(jobs);
+    out.file('word/document.xml', docXml);
+    out.file('word/_rels/document.xml.rels', ser.serializeToString(relsDoc));
+    return out.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+}
+
+async function extractFigures(elems) {
+    const relsXml = await st.zip.file('word/_rels/document.xml.rels').async('string');
+    const targets = {};
+    for (const m of relsXml.matchAll(/<Relationship\b[^>]*>/g)) {
+        const id = (m[0].match(/Id="([^"]+)"/) || [])[1], t = (m[0].match(/Target="([^"]+)"/) || [])[1];
+        if (id && t && /media\//.test(t)) targets[id] = 'word/' + t.replace(/^\/?word\//, '');
+    }
+    const order = [];
+    for (const e of elems) {
+        const ids = new Set();
+        collectRIds(e.el, ids);
+        for (const id of ids) if (targets[id] && !order.includes(targets[id])) order.push(targets[id]);
+    }
+    const figs = [];
+    let n = 0;
+    for (const path of order) {
+        const f = st.zip.file(path);
+        if (!f) continue;
+        const ext = path.split('.').pop().toLowerCase();
+        if (['emf', 'wmf'].includes(ext) && order.length > 1) continue;      // usually equations or vector clip-art
+        const data = await f.async('uint8array');
+        if (data.length < 4000) continue;                                       // icons, bullets, tiny logos
+        figs.push({ name: `Figure_${++n}.${ext === 'jpeg' ? 'jpg' : ext}`, data, size: data.length });
+    }
+    return figs;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Rendering
+// ─────────────────────────────────────────────────────────────────────────────
+const els = {
+    drop: $('drop'), file: $('file-input'), uploadCard: $('upload-card'), loaded: $('loaded'), loadedName: $('loaded-name'), loadedMeta: $('loaded-meta'),
+    review: $('review'), stats: $('stats'), outline: $('outline'), outlineNote: $('outline-note'),
+    setup: $('setup'), modes: $('modes'), plan: $('plan'), blindCard: $('blind-card'),
+    optLn: $('opt-ln'), optDs: $('opt-ds'), optFig: $('opt-fig'), optNote: $('opt-note'), noteRow: $('note-row'),
+    generate: $('generate'), results: $('results'), files: $('out-files'), zipBtn: $('zip-btn'), toast: $('toast'),
+};
+
+function filesFor(mode) {
+    return MODES[mode].files.map(f => ({ ...f, elems: f.sections === 'all' ? st.elems : st.elems.filter(e => f.sections.includes(e.key)) }));
+}
+
+function renderStats() {
+    const w = k => st.elems.filter(e => e.key === k).reduce((a, e) => a + (e.isHeader && !['abstract', 'keywords'].includes(k) ? 0 : e.words), 0);
+    const abstractWords = Math.max(0, w('abstract') - 1);
+    const mainWords = MAIN_TEXT.reduce((a, k) => a + w(k), 0);
+    const refs = st.elems.filter(e => e.key === 'references' && !e.isHeader && e.text.length > 20).length;
+    const tables = st.elems.filter(e => e.kind === 'tbl' && e.key !== 'supplementary').length;
+    const images = st.elems.filter(e => e.key !== 'supplementary').reduce((a, e) => a + e.images, 0);
+    const box = (v, l, hint = '') => `<div class="stat"${hint ? ` title="${esc(hint)}"` : ''}><b>${v.toLocaleString()}</b><span>${l}</span></div>`;
+    els.stats.innerHTML = box(mainWords, 'words in main text', 'Introduction to Conclusions, without headings') + box(abstractWords, 'words in abstract') + box(refs, 'references') + box(tables, 'tables') + box(images, 'images');
+}
+
+function renderOutline() {
+    const opts = SECTIONS.map(s => `<option value="${s.key}">${s.label}</option>`).join('');
+    els.outline.innerHTML = st.segs.map(s => `
+        <li class="seg g-${SECTIONS.find(x => x.key === s.key).group}${s.heading ? ' has-head' : ''}">
+            <select data-seg="${s.id}" aria-label="Section for this part">${opts.replace(`value="${s.key}"`, `value="${s.key}" selected`)}</select>
+            <div class="seg-text">${segText(s)}</div>
+            <div class="seg-meta">${s.words ? `${s.words.toLocaleString()} w` : ''}${s.tables ? ` · ${s.tables} tbl` : ''}${s.images ? ` · ${s.images} img` : ''}</div>
+        </li>`).join('');
+    const found = new Set(st.elems.map(e => e.key));
+    const missing = ['abstract', 'intro', 'methods', 'results', 'discussion', 'references'].filter(k => !found.has(k));
+    els.outlineNote.innerHTML = missing.length
+        ? `<span class="dot warn"></span>Not found: <b>${missing.map(k => LABEL[k]).join(', ')}</b>. If they exist, pick the right section in the list. Nothing is ever lost: unassigned text goes to “Other”.`
+        : `<span class="dot ok"></span>All main sections found. Check the list and change anything that’s in the wrong place.`;
+}
+
+function segText(s) {
+    if (!s.heading) return `<span>${esc(s.snippet.slice(0, 160))}</span>`;
+    const inline = s.heading.match(/^([^:.—–]{2,60}[:.—–])\s*(.+)$/);
+    if (inline && s.heading.length > 60) return `<b>${esc(inline[1])}</b><span>${esc(inline[2].slice(0, 140))}</span>`;
+    return `<b>${esc(s.heading.slice(0, 120))}</b><span>${esc((s.elems.find((e, i) => i > 0 && e.text)?.text || '').slice(0, 140))}</span>`;
+}
+
+function renderModes() {
+    els.modes.innerHTML = Object.entries(MODES).map(([k, m]) => `
+        <button class="mode ${st.mode === k ? 'on' : ''}" data-mode="${k}" role="radio" aria-checked="${st.mode === k}">
+            <span class="mode-top"><span class="mode-name">${m.name}</span><span class="mode-count">${m.short}</span></span>
+            <span class="mode-desc">${m.desc}</span>
+        </button>`).join('');
+    els.noteRow.hidden = st.mode !== 'blind';
+}
+
+function renderPlan() {
+    const files = filesFor(st.mode);
+    els.plan.innerHTML = files.map(f => {
+        const keys = [...new Set(f.elems.map(e => e.key))];
+        const words = f.elems.reduce((a, e) => a + e.words, 0);
+        const empty = !f.elems.length;
+        return `<li class="plan-file ${empty ? 'empty' : ''}">
+            <div class="doc-icon ${f.blind ? 'blind' : ''}">${f.blind ? lockSvg : docSvg}</div>
+            <div class="plan-body">
+                <div class="plan-name">${esc(st.base)}_${f.id}.docx ${f.blind ? '<span class="pill">blinded</span>' : ''}</div>
+                <div class="plan-desc">${empty ? 'Nothing to put in this file. It will be skipped.' : `${esc(f.desc)} · ${words.toLocaleString()} words`}</div>
+                <div class="chips">${keys.map(k => `<span class="chip">${LABEL[k]}</span>`).join('')}</div>
+            </div></li>`;
+    }).join('') + (els.optFig.checked ? `<li class="plan-file"><div class="doc-icon img">${imgSvg}</div><div class="plan-body"><div class="plan-name">figures/</div><div class="plan-desc">Every image in the manuscript as its own file (Figure_1, Figure_2 …), in order of appearance</div></div></li>` : '');
+    renderBlinding();
+}
+
+function renderBlinding() {
+    if (st.mode !== 'blind') { els.blindCard.hidden = true; return; }
+    const blindFile = filesFor('blind').find(f => f.blind);
+    const r = blindingReport(blindFile.elems);
+    els.blindCard.hidden = false;
+    const removed = `<ul class="checklist"><li>Author name removed from file properties</li><li>Comments removed</li><li>Names on tracked changes replaced with “Author”</li><li>Acknowledgements, funding and author contributions moved to the title page</li></ul>`;
+    if (!r.names.length) {
+        els.blindCard.className = 'blind-card';
+        els.blindCard.innerHTML = `<h3>Blinding check</h3><p>No author names detected. If your author line is in the wrong section above, set it to “Authors” so the check can run.</p>${removed}`;
+        return;
+    }
+    if (!r.hits.length) {
+        els.blindCard.className = 'blind-card ok';
+        els.blindCard.innerHTML = `<h3><span class="dot ok"></span>No author names in the blinded manuscript</h3><p>Checked for ${r.names.map(esc).join(', ')}${r.emails.length ? ' and e-mail addresses' : ''}.</p>${removed}`;
+        return;
+    }
+    els.blindCard.className = 'blind-card warn';
+    els.blindCard.innerHTML = `<h3><span class="dot warn"></span>${r.hits.length} author name${r.hits.length > 1 ? 's' : ''} still in the blinded manuscript</h3>
+        <p>Usually self-citations. Many journals accept them written in the third person; others want “(Author, 2023)”. Check your journal’s rules and edit the Word file if needed.</p>
+        <ul class="hits">${r.hits.map(h => `<li><b>${esc(h.token)}</b> <span class="n">${h.count}×</span><q>${esc(h.example)}</q></li>`).join('')}</ul>${removed}`;
+}
+
+const docSvg = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>';
+const lockSvg = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+const imgSvg = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Generate & download
+// ─────────────────────────────────────────────────────────────────────────────
+const fmtSize = b => b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`;
+
+async function generate() {
+    els.generate.disabled = true;
+    els.generate.innerHTML = '<span class="spin"></span>Building files…';
+    st.outputs = [];
+    try {
+        for (const f of filesFor(st.mode)) {
+            if (!f.elems.length) continue;
+            const blob = await buildDocx(f.elems, {
+                blind: !!f.blind,
+                lineNumbers: els.optLn.checked && f.id !== 'title_page',
+                doubleSpace: els.optDs.checked && f.id !== 'title_page',
+                note: f.blind && els.optNote.checked ? 'This manuscript has been anonymised for double-blind peer review.' : '',
+            });
+            st.outputs.push({ name: `${st.base}_${f.id}.docx`, blob, label: f.label, blind: !!f.blind });
+        }
+        if (els.optFig.checked) {
+            const main = st.elems.filter(e => e.key !== 'supplementary');
+            for (const fig of await extractFigures(main)) st.outputs.push({ name: `figures/${fig.name}`, blob: new Blob([fig.data]), label: 'Figure', fig: true });
+        }
+        renderResults();
+        toast(`${st.outputs.length} file${st.outputs.length > 1 ? 's' : ''} ready`);
+    } catch (e) {
+        console.error(e);
+        toast('Something went wrong: ' + e.message);
+    }
+    els.generate.disabled = false;
+    els.generate.textContent = 'Build files again';
+}
+
+function renderResults() {
+    els.results.hidden = false;
+    const docs = st.outputs.filter(o => !o.fig), figs = st.outputs.filter(o => o.fig);
+    els.files.innerHTML = docs.map((o, i) => `
+        <li class="out"><div class="doc-icon ${o.blind ? 'blind' : ''}">${o.blind ? lockSvg : docSvg}</div>
+            <div class="out-body"><div class="out-name">${esc(o.name)}</div><div class="out-meta">${esc(o.label)} · ${fmtSize(o.blob.size)}</div></div>
+            <button class="btn small" data-dl="${st.outputs.indexOf(o)}">Download</button></li>`).join('')
+        + (figs.length ? `<li class="out"><div class="doc-icon img">${imgSvg}</div><div class="out-body"><div class="out-name">${figs.length} figure${figs.length > 1 ? 's' : ''}</div><div class="out-meta">${figs.map(f => esc(f.name.replace('figures/', ''))).join(', ')} · included in the ZIP</div></div></li>` : '');
+    els.zipBtn.textContent = `Download all (${st.outputs.length} files, .zip)`;
+    els.results.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+let downloadsCap;
+async function save(name, blob) {
+    // Inside the Claude preview, use its download capability; on GitHub Pages a normal link works.
+    if (window.claude && typeof window.claude.use === 'function') {
+        try {
+            downloadsCap ??= await window.claude.use('downloads');
+            if (downloadsCap) { await downloadsCap.save({ filename: name, data: blob }); return; }
+        } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    const url = URL.createObjectURL(blob);
+    const a = Object.assign(document.createElement('a'), { href: url, download: name.split('/').pop() });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+async function saveZip() {
+    const z = new JSZip();
+    for (const o of st.outputs) z.file(o.name, await o.blob.arrayBuffer());
+    await save(`${st.base}_submission.zip`, await z.generateAsync({ type: 'blob', mimeType: 'application/zip', compression: 'DEFLATE' }));
+}
+
+function toast(msg) {
+    els.toast.textContent = msg; els.toast.hidden = false;
+    requestAnimationFrame(() => els.toast.classList.add('show'));
+    clearTimeout(toast.t);
+    toast.t = setTimeout(() => { els.toast.classList.remove('show'); setTimeout(() => (els.toast.hidden = true), 200); }, 2600);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Flow
+// ─────────────────────────────────────────────────────────────────────────────
+async function handleFile(file) {
+    if (!file) return;
+    const ext = file.name.split('.').pop().toLowerCase();
+    if (ext !== 'docx') { toast(ext === 'doc' ? 'Old .doc format: open it in Word and save as .docx first.' : 'Please choose a .docx file.'); return; }
+    els.uploadCard.classList.add('busy');
+    try {
+        await readDocx(file);
+        st.base = file.name.replace(/\.docx$/i, '').replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 60);
+        els.loadedName.textContent = file.name;
+        els.loadedMeta.textContent = `${fmtSize(file.size)} · ${st.elems.length} paragraphs and tables`;
+        els.drop.hidden = true; els.loaded.hidden = false;
+        els.review.hidden = false; els.setup.hidden = false; els.results.hidden = true;
+        renderStats(); renderOutline(); renderModes(); renderPlan();
+        els.generate.textContent = 'Build files';
+    } catch (e) {
+        console.error(e);
+        toast('Could not read this file: ' + e.message);
+    }
+    els.uploadCard.classList.remove('busy');
+}
+
+function reset() {
+    Object.assign(st, { zip: null, base: '', docXml: '', elems: [], segs: [], outputs: [] });
+    els.drop.hidden = false; els.loaded.hidden = true;
+    els.review.hidden = true; els.setup.hidden = true; els.results.hidden = true;
+    els.file.value = '';
+}
+
+els.drop.addEventListener('click', () => els.file.click());
+els.drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); els.file.click(); } });
+els.file.addEventListener('change', () => handleFile(els.file.files[0]));
+['dragenter', 'dragover'].forEach(ev => window.addEventListener(ev, e => { e.preventDefault(); els.uploadCard.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => window.addEventListener(ev, e => { e.preventDefault(); if (ev === 'drop' || !e.relatedTarget) els.uploadCard.classList.remove('over'); }));
+window.addEventListener('drop', e => { if (e.dataTransfer?.files?.[0]) handleFile(e.dataTransfer.files[0]); });
+$('change-file').addEventListener('click', () => { reset(); els.file.click(); });
+
+els.outline.addEventListener('change', e => {
+    const s = e.target.closest('[data-seg]');
+    if (!s) return;
+    reassign(+s.dataset.seg, s.value);
+    renderStats(); renderOutline(); renderPlan();
+});
+els.modes.addEventListener('click', e => {
+    const b = e.target.closest('[data-mode]');
+    if (!b) return;
+    st.mode = b.dataset.mode;
+    renderModes(); renderPlan();
+    els.results.hidden = true;
+});
+[els.optLn, els.optDs, els.optFig, els.optNote].forEach(o => o.addEventListener('change', () => { renderPlan(); els.results.hidden = true; }));
+els.generate.addEventListener('click', generate);
+els.files.addEventListener('click', e => { const b = e.target.closest('[data-dl]'); if (b) { const o = st.outputs[+b.dataset.dl]; save(o.name, o.blob); } });
+els.zipBtn.addEventListener('click', saveZip);
+
+// expose for tests
+window.__splitter = { st, buildDocx, filesFor, blindingReport };
+})();
